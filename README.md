@@ -22,6 +22,7 @@ clients/
       contrat.json                CONTRAT DE DONNÉES : colonnes, types, données perso, conservation
       matos.json                  base Matos : parc, dégâts, utilisations
       reservations.json           base Réservations : règles école, vent, demandes, réservations, messages
+      events.json                 base Events : règles du Capitaine, events, inscriptions, annonces, médias, publications
       README.md                   le schéma : onglets, colonnes, clés, qui écrit quoi
       generes/                    Excel générés (ne pas modifier à la main)
     greeur/                     un dossier par agent, toujours la même forme :
@@ -30,6 +31,7 @@ clients/
       prompts/                    consignes données à l'IA, en clair
       docs/                       règles de calcul, script de démo
     accueil/                    (même forme)
+    capitaine/                  (même forme)
 tools/
   build.py                      construit tout ce qui est généré, pour un client, puis lance la QA
   qa.py                         QA gates (aussi en CI : .github/workflows/qa.yml)
@@ -49,7 +51,7 @@ pip install openpyxl            # une seule fois
 python3 tools/build.py          # client par défaut : maximum-kite
 ```
 
-Elle produit les pages de démo, les workflows n8n et les deux bases en Excel, puis lance les QA gates : **si une gate bloque, le build échoue** (et la pull request aussi). Les fichiers générés sont versionnés : Saskia peut ouvrir une page ou importer un workflow sans rien lancer.
+Elle produit les pages de démo, les workflows n8n et les bases en Excel, puis lance les QA gates : **si une gate bloque, le build échoue** (et la pull request aussi). Les fichiers générés sont versionnés : Saskia peut ouvrir une page ou importer un workflow sans rien lancer.
 
 ## Démonstrateurs en ligne
 
@@ -57,6 +59,7 @@ Elle produit les pages de démo, les workflows n8n et les deux bases en Excel, p
 |---|---|---|
 | Maximum Kite | Le Gréeur (matos) | https://claude.ai/artifact/8G5RXqhYTsB3GqLTWjxQsu |
 | Maximum Kite | L'Accueil (vacanciers) | https://claude.ai/artifact/TrBdK7B3eJTndSf89RuKbB |
+| Maximum Kite | Le Capitaine (events + Insta) | https://claude.ai/artifact/QwubjzcoAWA9hKg77qVBiQ |
 
 Privés : à partager avec Saskia depuis claude.ai.
 

@@ -28,6 +28,7 @@
       "fonts.gstatic.com": "polices des pages de démo — à embarquer avant la prod",
       "claude.ai": "pages de démo hébergées en artefact (window.claude) — remplacées par l'hébergement du client en prod",
       "exemple-paiement.fr": "lien d'acompte fictif",
+      "exemple-inscription.fr": "lien d'inscription aux events fictif",
       "g.page": "lien d'avis Google fictif",
       "photos.app.goo.gl": "album photo fictif"
     },
@@ -42,7 +43,8 @@
 
   "scenarios": {
     "_note": "Code chargé avant les tests de scénarios (mêmes règles que n8n et les pages).",
-    "prelude": ["greeur/n8n/code/regles.js", "@R=reservations:regles", "accueil/n8n/code/accueil_regles.js"]
+    "prelude": ["greeur/n8n/code/regles.js", "@R=reservations:regles", "accueil/n8n/code/accueil_regles.js",
+                "@RC=events:regles", "capitaine/n8n/code/capitaine_regles.js"]
   },
 
   "exigences": [
@@ -70,6 +72,14 @@
      "controles": ["JOURNAL-ERREURS"],
      "manuel": "Dans n8n, chaque workflow a « Gouvernance — Journal des erreurs » comme Error workflow (Settings)"},
     {"id": "EX-12", "besoin": "L'historique d'exécutions de n8n ne conserve pas les données des vacanciers au-delà du nécessaire.",
-     "manuel": "Instance n8n réglée pour ne garder que les exécutions en erreur, avec une durée de rétention courte (variables EXECUTIONS_DATA_*) — à vérifier sur la version installée"}
+     "manuel": "Instance n8n réglée pour ne garder que les exécutions en erreur, avec une durée de rétention courte (variables EXECUTIONS_DATA_*) — à vérifier sur la version installée"},
+    {"id": "EX-13", "besoin": "Le go / no-go d'un event est toujours décidé par l'école : le Capitaine conseille, il ne décide pas et ne prévient personne tout seul.",
+     "controles": ["ECRITURE-PROPRIETAIRE", "IA-ACTION", "SCENARIOS"]},
+    {"id": "EX-14", "besoin": "Une inscription (places, niveau, liste d'attente, matos prêté) est décidée par les règles de l'école, jamais par l'IA ; si l'IA ne répond pas, personne n'est inscrit.",
+     "controles": ["IA-GARDE", "SCENARIOS"]},
+    {"id": "EX-15", "besoin": "Aucune vidéo n'est proposée à la publication si une personne reconnaissable n'a pas donné son accord ; rien n'est publié sans validation.",
+     "controles": ["IA-ACTION", "SCENARIOS"]},
+    {"id": "EX-16", "besoin": "L'accord pour apparaître sur les vidéos est recueilli par écrit à l'inscription (par un parent pour un mineur).",
+     "manuel": "Formulation de l'accord validée avec l'école, et preuve conservée (onglet Inscriptions, colonne image_ok + message d'origine)"}
   ]
 }

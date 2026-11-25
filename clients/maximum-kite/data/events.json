@@ -1,0 +1,79 @@
+{
+  "_note": "Base EVENTS de la démo Maximum Kite — données FICTIVES (events, riders, messages, vidéos). Règles du Capitaine, Events, Inscriptions, Annonces, Médias, Publications. Le vent est lu dans la base Réservations, les moniteurs pris par les cours aussi ; le matos de l'école dans la base Matos. Dates relatives : j = 0 aujourd'hui.",
+  "regles": {
+    "ecole": "Maximum Kite",
+    "lieu": "marina du Gosier",
+    "instagram": "@maximumkite",
+    "niveaux": ["débutant", "initié", "autonome", "confirmé"],
+    "types": [
+      {"code": "downwind", "nom": "Downwind", "niveau_min": "autonome", "vent_min": 15, "vent_max": 25, "directions": ["E", "ENE", "ESE", "NE"],
+       "riders_par_moniteur": 4, "min_inscrits": 4, "bateau": true, "matos_ecole": ["Voile kite"],
+       "hashtags": ["#downwind", "#kitesurf"]},
+      {"code": "clinic-wing", "nom": "Clinic wingfoil", "niveau_min": "initié", "vent_min": 12, "vent_max": 22, "directions": [],
+       "riders_par_moniteur": 4, "min_inscrits": 2, "bateau": false, "matos_ecole": ["Aile wing", "Planche wingfoil", "Foil"],
+       "hashtags": ["#wingfoil", "#wingfoiling"]},
+      {"code": "sunset", "nom": "Session coucher de soleil", "niveau_min": "autonome", "vent_min": 12, "vent_max": 25, "directions": [],
+       "riders_par_moniteur": 6, "min_inscrits": 3, "bateau": false, "matos_ecole": ["Voile kite"],
+       "hashtags": ["#sunsetsession", "#kitesurf"]}
+    ],
+    "marge_vent_nds": 2,
+    "relance": {"jours_avant": 7, "remplissage_pct": 50},
+    "liste_attente_delai_h": 12,
+    "hashtags_ecole": ["#maximumkite", "#guadeloupe", "#legosier", "#kitesurfguadeloupe"],
+    "insta": {"story_heure": "19:00", "post_heure": "12:00", "story_clips_max": 5, "story_clip_s": 15, "reel_clips_max": 4, "reel_total_s": 30},
+    "lien_inscription": "https://exemple-inscription.fr/maximum-kite/events",
+    "lien_paiement": "https://exemple-paiement.fr/maximum-kite"
+  },
+  "events": [
+    {"event": "E-00", "j": -2, "creneau": "midi", "horaire": "11h30–14h00", "type": "downwind", "titre": "Downwind Gosier → Sainte-Anne", "places": 8, "prix": 45,
+     "rdv": "ponton de la marina, 11h", "statut": "Terminé", "decision": "Go", "report": ""},
+    {"event": "E-01", "j": 1, "creneau": "midi", "horaire": "11h30–14h00", "type": "downwind", "titre": "Downwind Gosier → Sainte-Anne", "places": 8, "prix": 45,
+     "rdv": "ponton de la marina, 11h", "statut": "Complet", "decision": "", "report": ""},
+    {"event": "E-02", "j": 2, "creneau": "matin", "horaire": "9h00–11h00", "type": "clinic-wing", "titre": "Clinic wingfoil : premiers vols", "places": 4, "prix": 60,
+     "rdv": "cabane de l'école, 8h45", "statut": "Ouvert", "decision": "", "report": ""},
+    {"event": "E-03", "j": 5, "creneau": "aprem", "horaire": "16h00–18h00", "type": "sunset", "titre": "Session coucher de soleil + accras", "places": 12, "prix": 20,
+     "rdv": "plage de la marina, 15h45", "statut": "Ouvert", "decision": "", "report": ""}
+  ],
+  "inscriptions": [
+    {"insc": "I-001", "event": "E-00", "recu_j": -9, "canal": "Instagram", "contact": "@lea.rides", "nom": "Léa", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-002", "event": "E-00", "recu_j": -8, "canal": "Email", "contact": "hugo.m@example.fr", "nom": "Hugo", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-003", "event": "E-00", "recu_j": -8, "canal": "Instagram", "contact": "@karim.kite", "nom": "Karim", "langue": "fr", "nb": 1, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "non", "statut": "Inscrit"},
+    {"insc": "I-004", "event": "E-00", "recu_j": -6, "canal": "Instagram", "contact": "@sophie.sail", "nom": "Sophie", "langue": "en", "nb": 2, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+
+    {"insc": "I-010", "event": "E-01", "recu_j": -10, "canal": "Instagram", "contact": "@lea.rides", "nom": "Léa", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-011", "event": "E-01", "recu_j": -9, "canal": "Email", "contact": "marc.t@example.fr", "nom": "Marc", "langue": "fr", "nb": 2, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-012", "event": "E-01", "recu_j": -7, "canal": "Instagram", "contact": "@jonas.kites", "nom": "Jonas", "langue": "de", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-013", "event": "E-01", "recu_j": -6, "canal": "Instagram", "contact": "@karim.kite", "nom": "Karim", "langue": "fr", "nb": 1, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "non", "statut": "Inscrit"},
+    {"insc": "I-014", "event": "E-01", "recu_j": -5, "canal": "Email", "contact": "nadia.p@example.fr", "nom": "Nadia", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-015", "event": "E-01", "recu_j": -4, "canal": "Instagram", "contact": "@emma.windy", "nom": "Emma", "langue": "en", "nb": 2, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-016", "event": "E-01", "recu_j": -2, "canal": "Instagram", "contact": "@yann.gwada", "nom": "Yann", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Liste d'attente"},
+    {"insc": "I-017", "event": "E-01", "recu_j": -1, "canal": "Email", "contact": "lucia.r@example.es", "nom": "Lucía", "langue": "es", "nb": 1, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "oui", "statut": "Liste d'attente"},
+
+    {"insc": "I-020", "event": "E-02", "recu_j": -3, "canal": "Email", "contact": "claire.d@example.fr", "nom": "Claire", "langue": "fr", "nb": 1, "niveau": "initié", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-021", "event": "E-02", "recu_j": -2, "canal": "Instagram", "contact": "@tomsarah.travels", "nom": "Sarah", "langue": "en", "nb": 1, "niveau": "initié", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"},
+
+    {"insc": "I-030", "event": "E-03", "recu_j": -4, "canal": "Instagram", "contact": "@lea.rides", "nom": "Léa", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-031", "event": "E-03", "recu_j": -3, "canal": "Email", "contact": "marc.t@example.fr", "nom": "Marc", "langue": "fr", "nb": 2, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"},
+    {"insc": "I-032", "event": "E-03", "recu_j": -1, "canal": "Instagram", "contact": "@jonas.kites", "nom": "Jonas", "langue": "de", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}
+  ],
+  "messages_entrants": [
+    {"insc": "I-101", "recu_min": 25, "canal": "Instagram", "contact": "@mathis.foil",
+     "message": "Salut ! Je suis chaud pour la session coucher de soleil 🌅 Je ride en autonomie depuis 2 ans, j'ai mon matos. On peut être 2 avec ma copine (elle aussi autonome) ? Et vous filmez ? ça me dérange pas d'être sur insta"},
+    {"insc": "I-102", "recu_min": 70, "canal": "Email", "contact": "anouk.devries@example.nl",
+     "message": "Hello, I saw your downwind tomorrow on Instagram. I'm an independent rider (3 seasons in Tarifa) but I don't travel with my kite. Can I rent one and join? Please don't post videos of me, thanks!"},
+    {"insc": "I-103", "recu_min": 140, "canal": "Instagram", "contact": "@celine.971",
+     "message": "Bonjour, j'ai fait 2 cours d'initiation de kite cet été, est-ce que je peux venir au downwind ?"}
+  ],
+  "annonces": [
+    {"annonce": "A-001", "j": -3, "event": "E-00", "insc": "I-001", "canal": "Instagram", "contact": "@lea.rides", "type": "Go de la veille", "texte": "C'est GO pour Downwind Gosier → Sainte-Anne demain (11h30–14h00) ! RDV ponton de la marina, 11h. Vent prévu 18 nds E. Pense crème solaire et eau. À demain sur l'eau ! — Maximum Kite", "statut": "Envoi simulé"}
+  ],
+  "medias": [
+    {"media": "V-01", "j": -2, "event": "E-00", "fichier": "downwind_depart_plage.mp4", "duree_s": 22, "personnes": "non reconnaissable", "moment": "ouverture", "description": "Départ du groupe depuis la plage, vu du bateau", "coup_de_coeur": "non"},
+    {"media": "V-02", "j": -2, "event": "E-00", "fichier": "lea_saut.mp4", "duree_s": 9, "personnes": "Léa", "moment": "action", "description": "Saut de Léa devant le bateau", "coup_de_coeur": "oui"},
+    {"media": "V-03", "j": -2, "event": "E-00", "fichier": "karim_slalom.mp4", "duree_s": 14, "personnes": "Karim", "moment": "action", "description": "Karim en slalom autour du bateau", "coup_de_coeur": "oui"},
+    {"media": "V-04", "j": -2, "event": "E-00", "fichier": "lineup_ilet.mp4", "duree_s": 18, "personnes": "non reconnaissable", "moment": "action", "description": "Les 6 voiles en ligne devant l'îlet du Gosier", "coup_de_coeur": "oui"},
+    {"media": "V-05", "j": -2, "event": "E-00", "fichier": "hugo_chute.mp4", "duree_s": 6, "personnes": "Hugo", "moment": "action", "description": "Hugo rate son jibe, éclat de rire", "coup_de_coeur": "non"},
+    {"media": "V-06", "j": -2, "event": "E-00", "fichier": "arrivee_ti_punch.mp4", "duree_s": 12, "personnes": "Léa, Sophie, Hugo", "moment": "fin", "description": "Arrivée à Sainte-Anne, voiles au sol et sourires", "coup_de_coeur": "non"}
+  ],
+  "publications": []
+}

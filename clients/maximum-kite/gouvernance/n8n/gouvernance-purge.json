@@ -125,7 +125,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Demandes\", \"version\": \"0f1a224471\", \"contrat\": \"54dbe54363\", \"agent\": \"gouvernance\", \"base\": \"reservations\", \"onglet\": \"Demandes\", \"operation\": \"purge\", \"cle\": \"id\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
+        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Demandes\", \"version\": \"e689e709c7\", \"contrat\": \"941e34d675\", \"agent\": \"gouvernance\", \"base\": \"reservations\", \"onglet\": \"Demandes\", \"operation\": \"purge\", \"cle\": \"id\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
       },
       "name": "Journal — Purger Demandes",
       "type": "n8n-nodes-base.code",
@@ -270,7 +270,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Réservations\", \"version\": \"0f1a224471\", \"contrat\": \"54dbe54363\", \"agent\": \"gouvernance\", \"base\": \"reservations\", \"onglet\": \"Réservations\", \"operation\": \"purge\", \"cle\": \"resa\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
+        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Réservations\", \"version\": \"e689e709c7\", \"contrat\": \"941e34d675\", \"agent\": \"gouvernance\", \"base\": \"reservations\", \"onglet\": \"Réservations\", \"operation\": \"purge\", \"cle\": \"resa\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
       },
       "name": "Journal — Purger Réservations",
       "type": "n8n-nodes-base.code",
@@ -312,7 +312,587 @@
     },
     {
       "parameters": {
-        "content": "## Gouvernance VA Gwada\nVersion **0f1a224471** · contrat **54dbe54363**\n\nGénéré par `tools/build.py` : ne pas modifier ici. Chaque écriture passe par un node **Garde** (contrat de données) puis un node **Journal** (onglet Journal).\n\nSettings → Error workflow : « Gouvernance — Journal des erreurs ».",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inscriptions"
+        },
+        "options": {}
+      },
+      "name": "Lire Inscriptions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        440
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const P = {\"cle\": \"insc\", \"date_ref\": \"recu\", \"perso\": {\"contact\": 365, \"nom\": 365, \"image_ok\": 1095, \"message\": 180, \"reponse\": 180}};\n// Sélectionne les lignes dont au moins une colonne perso a dépassé sa durée de conservation.\nconst age = v => { const d = new Date(String(v).trim().replace(' ', 'T').slice(0, 16)); return isNaN(d) ? null : (Date.now() - d) / 864e5; };\nconst out = [];\nfor (const r of $input.all().map(i => i.json)) {\n  const a = r[P.cle] ? age(r[P.date_ref]) : null;\n  if (a === null) continue;\n  const p = {};\n  for (const [c, jours] of Object.entries(P.perso)) if (a > jours && r[c] !== '' && r[c] !== '[purgé]' && r[c] !== undefined) p[c] = '[purgé]';\n  if (Object.keys(p).length) out.push({ json: { [P.cle]: r[P.cle], ...p } });\n}\nreturn out;"
+      },
+      "name": "À purger — Inscriptions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garde contrat — events/Inscriptions (purge). Généré par tools/build.py depuis data/contrat.json.\n// Vérifie chaque ligne (types, listes, formats, obligatoires), retire ce qui n'est pas au contrat, bloque tout le lot sinon.\nconst GOUV_ONGLET = {\"description\": \"Une demande d'inscription par ligne, du message reçu (Nouveau) à Inscrit / Liste d'attente / Désisté. image_ok = accord pour apparaître dans les vidéos.\", \"cle\": \"insc\", \"cle_unique\": true, \"date_reference\": \"recu\", \"ecrit_par\": [\"capitaine\"], \"nom\": \"Inscriptions\", \"base\": \"events\", \"colonnes\": {\"insc\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"format\": \"^I-\\\\d+$\"}, \"recu\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"event\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"ref\": \"events.Events.event\"}, \"canal\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"Instagram\", \"Email\", \"WhatsApp\"]}, \"contact\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"perso\", \"finalite\": \"répondre au rider et le prévenir (go / no-go, place libérée)\", \"conservation_jours\": 365}, \"nom\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"perso\", \"finalite\": \"s'adresser au rider ; reconnaître les personnes sur les vidéos\", \"conservation_jours\": 365, \"max\": 60}, \"langue\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"format\": \"^[a-z]{2}$\"}, \"nb\": {\"type\": \"entier\", \"obligatoire\": true, \"perso\": \"non\", \"min\": 1, \"max\": 6}, \"niveau\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"valeurs_ref\": \"events:regles.niveaux\", \"valeurs\": [\"débutant\", \"initié\", \"autonome\", \"confirmé\"]}, \"matos_perso\": {\"type\": \"oui_non\", \"obligatoire\": false, \"perso\": \"non\"}, \"image_ok\": {\"type\": \"oui_non\", \"obligatoire\": false, \"perso\": \"perso\", \"finalite\": \"preuve de l'accord pour publier des vidéos\", \"conservation_jours\": 1095}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"Nouveau\", \"Inscrit\", \"Liste d'attente\", \"Place proposée\", \"Désisté\", \"Réorienté vers un cours\", \"À compléter\", \"Refusé\", \"À l'équipe\"]}, \"message\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"perso\", \"finalite\": \"comprendre et traiter la demande\", \"conservation_jours\": 180, \"max\": 3000}, \"reponse\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"perso\", \"finalite\": \"réponse à valider par l'équipe\", \"conservation_jours\": 180, \"max\": 3000}, \"proposition\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"max\": 1000}}};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\nreturn garderLot(GOUV_ONGLET, $input.all(), \"purge\");"
+      },
+      "name": "Garde — Purger Inscriptions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inscriptions"
+        },
+        "operation": "update",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "insc"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Purger Inscriptions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "options": {}
+      },
+      "name": "Lire Journal — Purger Inscriptions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        440
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Inscriptions\", \"version\": \"e689e709c7\", \"contrat\": \"941e34d675\", \"agent\": \"gouvernance\", \"base\": \"events\", \"onglet\": \"Inscriptions\", \"operation\": \"purge\", \"cle\": \"insc\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
+      },
+      "name": "Journal — Purger Inscriptions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "operation": "append",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "name": "Tracer — Purger Inscriptions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Annonces"
+        },
+        "options": {}
+      },
+      "name": "Lire Annonces",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        660
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const P = {\"cle\": \"annonce\", \"date_ref\": \"date\", \"perso\": {\"contact\": 365, \"texte\": 365}};\n// Sélectionne les lignes dont au moins une colonne perso a dépassé sa durée de conservation.\nconst age = v => { const d = new Date(String(v).trim().replace(' ', 'T').slice(0, 16)); return isNaN(d) ? null : (Date.now() - d) / 864e5; };\nconst out = [];\nfor (const r of $input.all().map(i => i.json)) {\n  const a = r[P.cle] ? age(r[P.date_ref]) : null;\n  if (a === null) continue;\n  const p = {};\n  for (const [c, jours] of Object.entries(P.perso)) if (a > jours && r[c] !== '' && r[c] !== '[purgé]' && r[c] !== undefined) p[c] = '[purgé]';\n  if (Object.keys(p).length) out.push({ json: { [P.cle]: r[P.cle], ...p } });\n}\nreturn out;"
+      },
+      "name": "À purger — Annonces",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garde contrat — events/Annonces (purge). Généré par tools/build.py depuis data/contrat.json.\n// Vérifie chaque ligne (types, listes, formats, obligatoires), retire ce qui n'est pas au contrat, bloque tout le lot sinon.\nconst GOUV_ONGLET = {\"description\": \"Tout ce qui a été envoyé (ou simulé) aux riders : réponses, go / no-go, places libérées, relances.\", \"cle\": \"annonce\", \"cle_unique\": true, \"date_reference\": \"date\", \"ecrit_par\": [\"capitaine\"], \"nom\": \"Annonces\", \"base\": \"events\", \"colonnes\": {\"annonce\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"format\": \"^A-\\\\d+$\"}, \"date\": {\"type\": \"date\", \"obligatoire\": true, \"perso\": \"non\"}, \"event\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"ref\": \"events.Events.event\"}, \"insc\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"ref\": \"events.Inscriptions.insc\"}, \"canal\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"Instagram\", \"Email\", \"WhatsApp\"]}, \"contact\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"perso\", \"finalite\": \"preuve d'envoi\", \"conservation_jours\": 365}, \"type\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"Réponse à l'inscription\", \"Go de la veille\", \"No-go : report\", \"No-go : annulation\", \"Place libérée\", \"Relance\"]}, \"texte\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"perso\", \"finalite\": \"preuve d'envoi\", \"conservation_jours\": 365, \"max\": 3000}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"Envoi simulé\", \"À envoyer (canal pas encore branché)\", \"Envoyé\"]}}};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\nreturn garderLot(GOUV_ONGLET, $input.all(), \"purge\");"
+      },
+      "name": "Garde — Purger Annonces",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Annonces"
+        },
+        "operation": "update",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "annonce"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Purger Annonces",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "options": {}
+      },
+      "name": "Lire Journal — Purger Annonces",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        660
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Annonces\", \"version\": \"e689e709c7\", \"contrat\": \"941e34d675\", \"agent\": \"gouvernance\", \"base\": \"events\", \"onglet\": \"Annonces\", \"operation\": \"purge\", \"cle\": \"annonce\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
+      },
+      "name": "Journal — Purger Annonces",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "operation": "append",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "name": "Tracer — Purger Annonces",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Médias"
+        },
+        "options": {}
+      },
+      "name": "Lire Médias",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        880
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const P = {\"cle\": \"media\", \"date_ref\": \"date\", \"perso\": {\"personnes\": 365, \"description\": 365}};\n// Sélectionne les lignes dont au moins une colonne perso a dépassé sa durée de conservation.\nconst age = v => { const d = new Date(String(v).trim().replace(' ', 'T').slice(0, 16)); return isNaN(d) ? null : (Date.now() - d) / 864e5; };\nconst out = [];\nfor (const r of $input.all().map(i => i.json)) {\n  const a = r[P.cle] ? age(r[P.date_ref]) : null;\n  if (a === null) continue;\n  const p = {};\n  for (const [c, jours] of Object.entries(P.perso)) if (a > jours && r[c] !== '' && r[c] !== '[purgé]' && r[c] !== undefined) p[c] = '[purgé]';\n  if (Object.keys(p).length) out.push({ json: { [P.cle]: r[P.cle], ...p } });\n}\nreturn out;"
+      },
+      "name": "À purger — Médias",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garde contrat — events/Médias (purge). Généré par tools/build.py depuis data/contrat.json.\n// Vérifie chaque ligne (types, listes, formats, obligatoires), retire ce qui n'est pas au contrat, bloque tout le lot sinon.\nconst GOUV_ONGLET = {\"description\": \"Une vidéo de session par ligne, déposée par un moniteur. personnes = prénoms des personnes reconnaissables, ou « non reconnaissable ».\", \"cle\": \"media\", \"cle_unique\": true, \"date_reference\": \"date\", \"ecrit_par\": [\"capitaine\"], \"nom\": \"Médias\", \"base\": \"events\", \"colonnes\": {\"media\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"format\": \"^V-\\\\d+$\"}, \"date\": {\"type\": \"date\", \"obligatoire\": true, \"perso\": \"non\"}, \"event\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"ref\": \"events.Events.event\"}, \"fichier\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"max\": 200}, \"duree_s\": {\"type\": \"nombre\", \"obligatoire\": true, \"perso\": \"non\", \"min\": 1, \"max\": 600}, \"personnes\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"perso\", \"finalite\": \"vérifier l'accord de chaque personne avant publication\", \"conservation_jours\": 365, \"max\": 200}, \"moment\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"ouverture\", \"action\", \"fin\"]}, \"description\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"perso\", \"finalite\": \"choisir et ordonner les vidéos\", \"conservation_jours\": 365, \"max\": 300}, \"coup_de_coeur\": {\"type\": \"oui_non\", \"obligatoire\": false, \"perso\": \"non\"}}};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\nreturn garderLot(GOUV_ONGLET, $input.all(), \"purge\");"
+      },
+      "name": "Garde — Purger Médias",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Médias"
+        },
+        "operation": "update",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "media"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Purger Médias",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "options": {}
+      },
+      "name": "Lire Journal — Purger Médias",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        880
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Médias\", \"version\": \"e689e709c7\", \"contrat\": \"941e34d675\", \"agent\": \"gouvernance\", \"base\": \"events\", \"onglet\": \"Médias\", \"operation\": \"purge\", \"cle\": \"media\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
+      },
+      "name": "Journal — Purger Médias",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "operation": "append",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "name": "Tracer — Purger Médias",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Publications"
+        },
+        "options": {}
+      },
+      "name": "Lire Publications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        1100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const P = {\"cle\": \"pub\", \"date_ref\": \"date\", \"perso\": {\"textes\": 365, \"legende\": 365}};\n// Sélectionne les lignes dont au moins une colonne perso a dépassé sa durée de conservation.\nconst age = v => { const d = new Date(String(v).trim().replace(' ', 'T').slice(0, 16)); return isNaN(d) ? null : (Date.now() - d) / 864e5; };\nconst out = [];\nfor (const r of $input.all().map(i => i.json)) {\n  const a = r[P.cle] ? age(r[P.date_ref]) : null;\n  if (a === null) continue;\n  const p = {};\n  for (const [c, jours] of Object.entries(P.perso)) if (a > jours && r[c] !== '' && r[c] !== '[purgé]' && r[c] !== undefined) p[c] = '[purgé]';\n  if (Object.keys(p).length) out.push({ json: { [P.cle]: r[P.cle], ...p } });\n}\nreturn out;"
+      },
+      "name": "À purger — Publications",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garde contrat — events/Publications (purge). Généré par tools/build.py depuis data/contrat.json.\n// Vérifie chaque ligne (types, listes, formats, obligatoires), retire ce qui n'est pas au contrat, bloque tout le lot sinon.\nconst GOUV_ONGLET = {\"description\": \"Une story ou un reel préparé : plan de montage, textes, légende, statut. Rien n'est publié sans validation.\", \"cle\": \"pub\", \"cle_unique\": true, \"date_reference\": \"date\", \"ecrit_par\": [\"capitaine\"], \"nom\": \"Publications\", \"base\": \"events\", \"colonnes\": {\"pub\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"format\": \"^P-\\\\d+$\"}, \"date\": {\"type\": \"date\", \"obligatoire\": true, \"perso\": \"non\"}, \"heure\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"format\": \"^\\\\d{2}:\\\\d{2}$\"}, \"format\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"Story\", \"Reel\", \"Story annonce\"]}, \"event\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"ref\": \"events.Events.event\"}, \"clips\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"max\": 500}, \"textes\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"perso\", \"finalite\": \"textes de la story (prénoms autorisés seulement)\", \"conservation_jours\": 365, \"max\": 1000}, \"legende\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"perso\", \"finalite\": \"légende du reel (prénoms autorisés seulement)\", \"conservation_jours\": 365, \"max\": 1500}, \"hashtags\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\", \"max\": 300}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\", \"valeurs\": [\"À valider\", \"Programmée (simulé)\", \"Publiée\"]}}};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\nreturn garderLot(GOUV_ONGLET, $input.all(), \"purge\");"
+      },
+      "name": "Garde — Purger Publications",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Publications"
+        },
+        "operation": "update",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "pub"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Purger Publications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "options": {}
+      },
+      "name": "Lire Journal — Purger Publications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        1100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Journal — une ligne par écriture. Généré par tools/build.py. Aucune donnée personnelle : seulement les clés.\nconst GOUV_ONGLET = {\"description\": \"Traçabilité : une ligne par écriture automatique (quoi, quand, quelle version, quelle validation). Ajout seulement, chaque ligne porte l'empreinte de la précédente : une modification ou une suppression se voit. Jamais de donnée personnelle ici.\", \"cle\": \"execution\", \"cle_unique\": false, \"ecrit_par\": [\"gouvernance\"], \"nom\": \"Journal\", \"base\": \"gouvernance\", \"colonnes\": {\"horodatage\": {\"type\": \"horodatage\", \"obligatoire\": true, \"perso\": \"non\"}, \"execution\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"workflow\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"version\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"agent\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"base\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"onglet\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"operation\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ajout\", \"mise à jour\", \"purge\", \"erreur\"], \"perso\": \"non\"}, \"nb_lignes\": {\"type\": \"entier\", \"obligatoire\": true, \"min\": 0, \"perso\": \"non\"}, \"cles\": {\"type\": \"texte\", \"obligatoire\": false, \"max\": 500, \"perso\": \"non\"}, \"ia_modele\": {\"type\": \"texte\", \"obligatoire\": false, \"perso\": \"non\"}, \"controle\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"validation\": {\"type\": \"texte\", \"obligatoire\": true, \"perso\": \"non\"}, \"statut\": {\"type\": \"texte\", \"obligatoire\": true, \"valeurs\": [\"ok\", \"erreur\"], \"perso\": \"non\"}, \"precedent\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^(GENESE|[0-9a-f]{64})$\", \"perso\": \"non\"}, \"empreinte\": {\"type\": \"texte\", \"obligatoire\": true, \"format\": \"^[0-9a-f]{64}$\", \"perso\": \"non\"}}};\nconst E = {\"noeud\": \"Purger Publications\", \"version\": \"e689e709c7\", \"contrat\": \"941e34d675\", \"agent\": \"gouvernance\", \"base\": \"events\", \"onglet\": \"Publications\", \"operation\": \"purge\", \"cle\": \"pub\", \"ia_modele\": \"\", \"validation\": \"non requise — durées de conservation du contrat\"};\n// ===================== garde.js — socle de gouvernance VA Gwada =====================\n// Injecté par tools/build.py dans les nodes Code qui en ont besoin. Ne pas recopier à la main.\n// Trois rôles :\n//   1. Adaptateur IA : le modèle et l'endpoint viennent du manifeste du client (GOUV_IA), jamais du code.\n//   2. Lecture prudente des réponses IA : texte seul, JSON vérifié, null si illisible (le code appelant prévoit le repli).\n//   3. Contrat de données : chaque ligne est vérifiée AVANT d'être écrite (types, listes, formats, obligatoires),\n//      et réduite aux seules colonnes du contrat (minimisation).\n\n/* global GOUV_IA */\n\nfunction corpsIA(prompt, opts) {\n  opts = opts || {};\n  if (typeof GOUV_IA === 'undefined') throw new Error('Garde IA : GOUV_IA absent — ce node doit être construit par tools/build.py');\n  return {\n    model: GOUV_IA.modele,\n    max_tokens: opts.max_tokens || GOUV_IA.max_tokens,\n    thinking: { type: 'disabled' },\n    messages: [{ role: 'user', content: String(prompt) }],\n  };\n}\n\n// Le modèle peut renvoyer un bloc « thinking » avant le texte : on ne garde que les blocs texte.\nfunction texteIA(resp) {\n  const blocs = (resp && Array.isArray(resp.content)) ? resp.content : [];\n  return blocs.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('').trim();\n}\n\n// Renvoie l'objet JSON produit par l'IA, ou null. Ne lève jamais d'erreur : l'appelant décide du repli.\nfunction jsonIA(resp) {\n  const t = texteIA(resp);\n  const a = t.indexOf('{'), b = t.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try {\n    const o = JSON.parse(t.slice(a, b + 1));\n    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;\n  } catch (e) { return null; }\n}\n\nconst GARDE_FORMATS = {\n  date: /^\\d{4}-\\d{2}-\\d{2}$/,\n  horodatage: /^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/,\n};\n\nfunction gardeValeur(nom, spec, v) {\n  const vide = v === undefined || v === null || v === '';\n  if (vide) return spec.obligatoire ? [`${nom} : obligatoire`] : [];\n  const e = [];\n  const s = String(v);\n  switch (spec.type) {\n    case 'entier': if (!Number.isInteger(Number(v)) || s.trim() === '') e.push(`${nom} : entier attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'nombre': if (!isFinite(Number(v)) || s.trim() === '') e.push(`${nom} : nombre attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'date': case 'horodatage': if (!GARDE_FORMATS[spec.type].test(s)) e.push(`${nom} : ${spec.type} attendu (« ${s.slice(0, 30)} »)`); break;\n    case 'oui_non': if (s !== 'oui' && s !== 'non') e.push(`${nom} : « oui » ou « non » attendu`); break;\n    case 'texte': if (typeof v === 'object') e.push(`${nom} : texte attendu`); break;\n    default: e.push(`${nom} : type inconnu dans le contrat (${spec.type})`);\n  }\n  if (e.length) return e;\n  if ((spec.type === 'entier' || spec.type === 'nombre')) {\n    if (spec.min !== undefined && Number(v) < spec.min) e.push(`${nom} : ${v} < minimum ${spec.min}`);\n    if (spec.max !== undefined && Number(v) > spec.max) e.push(`${nom} : ${v} > maximum ${spec.max}`);\n  } else if (spec.max !== undefined && s.length > spec.max) e.push(`${nom} : ${s.length} caractères > ${spec.max}`);\n  if (spec.valeurs && !spec.valeurs.includes(s)) e.push(`${nom} : « ${s.slice(0, 40)} » hors liste autorisée`);\n  if (spec.format && !new RegExp(spec.format).test(s)) e.push(`${nom} : « ${s.slice(0, 40)} » ne respecte pas le format`);\n  return e;\n}\n\n// onglet = contrat d'un onglet (colonnes résolues), mode = 'ajout' | 'mise à jour' | 'purge'.\n// En mise à jour, seules les colonnes présentes sont vérifiées, mais la clé est obligatoire.\nfunction verifierLigne(onglet, ligne, mode) {\n  const erreurs = [], propre = {};\n  const cols = onglet.colonnes;\n  for (const nom of Object.keys(ligne || {})) {\n    if (nom.startsWith('_')) continue;                      // champs techniques n8n : jamais écrits\n    if (!cols[nom]) erreurs.push(`${nom} : colonne absente du contrat`);\n  }\n  for (const [nom, spec] of Object.entries(cols)) {\n    const present = Object.prototype.hasOwnProperty.call(ligne || {}, nom);\n    if (mode !== 'ajout' && !present && nom !== onglet.cle) continue;\n    let v = present ? ligne[nom] : '';\n    if (mode === 'purge' && v === '[purgé]' && spec.perso !== 'non') { propre[nom] = v; continue; }\n    if (mode !== 'ajout' && nom === onglet.cle && (v === '' || v === undefined || v === null)) { erreurs.push(`${nom} : clé obligatoire pour une ${mode}`); continue; }\n    erreurs.push(...gardeValeur(nom, spec, v));\n    propre[nom] = v === undefined || v === null ? '' : v;\n  }\n  if (onglet.perso_interdit) for (const [nom, spec] of Object.entries(cols)) if (spec.perso !== 'non') erreurs.push(`${nom} : donnée personnelle interdite dans ${onglet.nom}`);\n  return { ligne: propre, erreurs };\n}\n\n// Vérifie un lot ; bloque TOUT le lot à la première non-conformité (on n'écrit jamais à moitié).\nfunction garderLot(onglet, items, mode) {\n  const sortie = [], erreurs = [];\n  items.forEach((it, i) => {\n    const r = verifierLigne(onglet, it.json, mode);\n    if (r.erreurs.length) erreurs.push(`ligne ${i + 1} — ${r.erreurs.join(' ; ')}`);\n    else sortie.push({ json: r.ligne });\n  });\n  if (erreurs.length) throw new Error(`Garde contrat « ${onglet.nom} » : écriture bloquée. ${erreurs.slice(0, 5).join(' | ')}`);\n  return sortie;\n}\n\n// ---------- Journal chaîné : chaque ligne porte l'empreinte de la précédente (preuve d'intégrité) ----------\n// SHA-256 en JS pur : le node Code de n8n n'a pas accès au module crypto par défaut.\nfunction sha256(texte) {\n  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  const o = [];\n  for (const ch of unescape(encodeURIComponent(String(texte)))) o.push(ch.charCodeAt(0));\n  const l = o.length * 8;\n  o.push(0x80);\n  while (o.length % 64 !== 56) o.push(0);\n  for (let i = 7; i >= 0; i--) o.push(i >= 4 ? 0 : (l >>> (i * 8)) & 0xff);\n  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let i = 0; i < o.length; i += 64) {\n    const w = new Array(64);\n    for (let t = 0; t < 16; t++) w[t] = (o[i + 4 * t] << 24) | (o[i + 4 * t + 1] << 16) | (o[i + 4 * t + 2] << 8) | o[i + 4 * t + 3];\n    for (let t = 16; t < 64; t++) {\n      const s0 = r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3), s1 = r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10);\n      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let t = 0; t < 64; t++) {\n      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + w[t]) | 0;\n      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H = H.map((v, k) => (v + [a, b, c, d, e, f, g, h][k]) | 0);\n  }\n  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');\n}\n\nconst CHAINE_DEBUT = 'GENESE';\n// Forme canonique : les colonnes du contrat dans l'ordre, sauf « empreinte », en texte, séparées par \\u001f.\nfunction empreinteLigne(onglet, ligne) {\n  const cols = Object.keys(onglet.colonnes).filter(c => c !== 'empreinte');\n  return sha256(cols.map(c => String(ligne[c] === undefined || ligne[c] === null ? '' : ligne[c])).join('\\u001f'));\n}\n// lignes = le Journal tel qu'il est lu (dans l'ordre) ; renvoie la ligne complétée de « precedent » et « empreinte ».\nfunction chainer(onglet, lignes, ligne) {\n  const derniere = [...lignes].reverse().find(l => l && l.empreinte);\n  const l = { ...ligne, precedent: derniere ? String(derniere.empreinte) : CHAINE_DEBUT };\n  return { ...l, empreinte: empreinteLigne(onglet, l) };\n}\n// Vérifie toute la chaîne. Renvoie {ok, n, derniere, ruptures: [{ligne, raison}]} (ligne = n° de ligne dans la Sheet).\nfunction verifierChaine(onglet, lignes) {\n  const ruptures = [];\n  let prec = CHAINE_DEBUT;\n  lignes.forEach((l, i) => {\n    const n = i + 2;\n    if (String(l.precedent) !== prec) ruptures.push({ ligne: n, raison: `« precedent » ne correspond pas à la ligne d'avant (ligne supprimée, insérée ou déplacée ?)` });\n    if (empreinteLigne(onglet, l) !== String(l.empreinte)) ruptures.push({ ligne: n, raison: 'contenu modifié depuis son écriture' });\n    prec = String(l.empreinte);\n  });\n  return { ok: !ruptures.length, n: lignes.length, derniere: lignes.length ? prec : CHAINE_DEBUT, ruptures };\n}\n\nif (typeof module !== 'undefined') module.exports = { corpsIA, texteIA, jsonIA, verifierLigne, garderLot, sha256, chainer, verifierChaine };\n// =================================== fin garde.js ===================================\n\n// Lignes écrites : sortie du node d'écriture. Journal existant : lu juste avant, pour chaîner les empreintes.\nconst lignes = $(E.noeud).all();\nconst J = $input.all().map(i => i.json).filter(r => r && r.horodatage);\nlet h; try { h = $now.toFormat('yyyy-MM-dd HH:mm:ss'); } catch (e) { h = new Date().toISOString().slice(0, 19).replace('T', ' '); }\nconst cles = [...new Set(lignes.map(i => i.json[E.cle]).filter(v => v !== undefined && v !== null && v !== ''))];\nreturn garderLot(GOUV_ONGLET, [{ json: chainer(GOUV_ONGLET, J, {\n  horodatage: h, execution: String($execution.id), workflow: $workflow.name, version: E.version, agent: E.agent,\n  base: E.base, onglet: E.onglet, operation: E.operation, nb_lignes: lignes.length, cles: cles.join(', ').slice(0, 500),\n  ia_modele: E.ia_modele, controle: 'conforme au contrat ' + E.contrat, validation: E.validation, statut: 'ok',\n}) }], 'ajout');"
+      },
+      "name": "Journal — Purger Publications",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Journal"
+        },
+        "operation": "append",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "name": "Tracer — Purger Publications",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Gouvernance VA Gwada\nVersion **e689e709c7** · contrat **941e34d675**\n\nGénéré par `tools/build.py` : ne pas modifier ici. Chaque écriture passe par un node **Garde** (contrat de données) puis un node **Journal** (onglet Journal).\n\nSettings → Error workflow : « Gouvernance — Journal des erreurs ».",
         "height": 220,
         "width": 420,
         "color": 4
@@ -337,6 +917,26 @@
           },
           {
             "node": "Lire Réservations",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lire Inscriptions",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lire Annonces",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lire Médias",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lire Publications",
             "type": "main",
             "index": 0
           }
@@ -381,6 +981,94 @@
         [
           {
             "node": "Garde — Purger Réservations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Inscriptions": {
+      "main": [
+        [
+          {
+            "node": "À purger — Inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À purger — Inscriptions": {
+      "main": [
+        [
+          {
+            "node": "Garde — Purger Inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Annonces": {
+      "main": [
+        [
+          {
+            "node": "À purger — Annonces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À purger — Annonces": {
+      "main": [
+        [
+          {
+            "node": "Garde — Purger Annonces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Médias": {
+      "main": [
+        [
+          {
+            "node": "À purger — Médias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À purger — Médias": {
+      "main": [
+        [
+          {
+            "node": "Garde — Purger Médias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Publications": {
+      "main": [
+        [
+          {
+            "node": "À purger — Publications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À purger — Publications": {
+      "main": [
+        [
+          {
+            "node": "Garde — Purger Publications",
             "type": "main",
             "index": 0
           }
@@ -469,6 +1157,182 @@
         [
           {
             "node": "Tracer — Purger Réservations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garde — Purger Inscriptions": {
+      "main": [
+        [
+          {
+            "node": "Purger Inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purger Inscriptions": {
+      "main": [
+        [
+          {
+            "node": "Lire Journal — Purger Inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Journal — Purger Inscriptions": {
+      "main": [
+        [
+          {
+            "node": "Journal — Purger Inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Journal — Purger Inscriptions": {
+      "main": [
+        [
+          {
+            "node": "Tracer — Purger Inscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garde — Purger Annonces": {
+      "main": [
+        [
+          {
+            "node": "Purger Annonces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purger Annonces": {
+      "main": [
+        [
+          {
+            "node": "Lire Journal — Purger Annonces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Journal — Purger Annonces": {
+      "main": [
+        [
+          {
+            "node": "Journal — Purger Annonces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Journal — Purger Annonces": {
+      "main": [
+        [
+          {
+            "node": "Tracer — Purger Annonces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garde — Purger Médias": {
+      "main": [
+        [
+          {
+            "node": "Purger Médias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purger Médias": {
+      "main": [
+        [
+          {
+            "node": "Lire Journal — Purger Médias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Journal — Purger Médias": {
+      "main": [
+        [
+          {
+            "node": "Journal — Purger Médias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Journal — Purger Médias": {
+      "main": [
+        [
+          {
+            "node": "Tracer — Purger Médias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garde — Purger Publications": {
+      "main": [
+        [
+          {
+            "node": "Purger Publications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purger Publications": {
+      "main": [
+        [
+          {
+            "node": "Lire Journal — Purger Publications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Journal — Purger Publications": {
+      "main": [
+        [
+          {
+            "node": "Journal — Purger Publications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Journal — Purger Publications": {
+      "main": [
+        [
+          {
+            "node": "Tracer — Purger Publications",
             "type": "main",
             "index": 0
           }
