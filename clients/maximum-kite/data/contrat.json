@@ -128,6 +128,97 @@
         }
       }
     },
+    "events": {
+      "description": "Base EVENTS — events de l'école (downwinds, clinics, sessions), inscriptions, messages aux riders, vidéos et publications Instagram.",
+      "onglets": {
+        "Events": {
+          "description": "Un event par ligne. statut et decision : l'école (dans la page) ; conseil : écrit par le Capitaine la veille à 17h.",
+          "cle": "event", "cle_unique": true, "ecrit_par": ["ecole", "capitaine"],
+          "colonnes": {
+            "event": {"type": "texte", "obligatoire": true, "perso": "non", "format": "^E-\\d{2,3}$"},
+            "date": {"type": "date", "obligatoire": true, "perso": "non"},
+            "creneau": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs_ref": "reservations:regles.creneaux.code"},
+            "horaire": {"type": "texte", "obligatoire": false, "perso": "non", "max": 40},
+            "type": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs_ref": "events:regles.types.code"},
+            "titre": {"type": "texte", "obligatoire": true, "perso": "non", "max": 120},
+            "places": {"type": "entier", "obligatoire": true, "perso": "non", "min": 1, "max": 40},
+            "prix": {"type": "nombre", "obligatoire": true, "perso": "non", "min": 0},
+            "rdv": {"type": "texte", "obligatoire": false, "perso": "non", "max": 200},
+            "statut": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Ouvert", "Complet", "Annulé", "Terminé"]},
+            "decision": {"type": "texte", "obligatoire": false, "perso": "non", "valeurs": ["Go", "No-go"]},
+            "report": {"type": "texte", "obligatoire": false, "perso": "non", "max": 200},
+            "conseil": {"type": "texte", "obligatoire": false, "perso": "non", "max": 500}
+          }
+        },
+        "Inscriptions": {
+          "description": "Une demande d'inscription par ligne, du message reçu (Nouveau) à Inscrit / Liste d'attente / Désisté. image_ok = accord pour apparaître dans les vidéos.",
+          "cle": "insc", "cle_unique": true, "date_reference": "recu", "ecrit_par": ["capitaine"],
+          "colonnes": {
+            "insc": {"type": "texte", "obligatoire": true, "perso": "non", "format": "^I-\\d+$"},
+            "recu": {"type": "horodatage", "obligatoire": true, "perso": "non"},
+            "event": {"type": "texte", "obligatoire": false, "perso": "non", "ref": "events.Events.event"},
+            "canal": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Instagram", "Email", "WhatsApp"]},
+            "contact": {"type": "texte", "obligatoire": true, "perso": "perso", "finalite": "répondre au rider et le prévenir (go / no-go, place libérée)", "conservation_jours": 365},
+            "nom": {"type": "texte", "obligatoire": false, "perso": "perso", "finalite": "s'adresser au rider ; reconnaître les personnes sur les vidéos", "conservation_jours": 365, "max": 60},
+            "langue": {"type": "texte", "obligatoire": false, "perso": "non", "format": "^[a-z]{2}$"},
+            "nb": {"type": "entier", "obligatoire": true, "perso": "non", "min": 1, "max": 6},
+            "niveau": {"type": "texte", "obligatoire": false, "perso": "non", "valeurs_ref": "events:regles.niveaux"},
+            "matos_perso": {"type": "oui_non", "obligatoire": false, "perso": "non"},
+            "image_ok": {"type": "oui_non", "obligatoire": false, "perso": "perso", "finalite": "preuve de l'accord pour publier des vidéos", "conservation_jours": 1095},
+            "statut": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Nouveau", "Inscrit", "Liste d'attente", "Place proposée", "Désisté", "Réorienté vers un cours", "À compléter", "Refusé", "À l'équipe"]},
+            "message": {"type": "texte", "obligatoire": false, "perso": "perso", "finalite": "comprendre et traiter la demande", "conservation_jours": 180, "max": 3000},
+            "reponse": {"type": "texte", "obligatoire": false, "perso": "perso", "finalite": "réponse à valider par l'équipe", "conservation_jours": 180, "max": 3000},
+            "proposition": {"type": "texte", "obligatoire": false, "perso": "non", "max": 1000}
+          }
+        },
+        "Annonces": {
+          "description": "Tout ce qui a été envoyé (ou simulé) aux riders : réponses, go / no-go, places libérées, relances.",
+          "cle": "annonce", "cle_unique": true, "date_reference": "date", "ecrit_par": ["capitaine"],
+          "colonnes": {
+            "annonce": {"type": "texte", "obligatoire": true, "perso": "non", "format": "^A-\\d+$"},
+            "date": {"type": "date", "obligatoire": true, "perso": "non"},
+            "event": {"type": "texte", "obligatoire": false, "perso": "non", "ref": "events.Events.event"},
+            "insc": {"type": "texte", "obligatoire": false, "perso": "non", "ref": "events.Inscriptions.insc"},
+            "canal": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Instagram", "Email", "WhatsApp"]},
+            "contact": {"type": "texte", "obligatoire": true, "perso": "perso", "finalite": "preuve d'envoi", "conservation_jours": 365},
+            "type": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Réponse à l'inscription", "Go de la veille", "No-go : report", "No-go : annulation", "Place libérée", "Relance"]},
+            "texte": {"type": "texte", "obligatoire": true, "perso": "perso", "finalite": "preuve d'envoi", "conservation_jours": 365, "max": 3000},
+            "statut": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Envoi simulé", "À envoyer (canal pas encore branché)", "Envoyé"]}
+          }
+        },
+        "Médias": {
+          "description": "Une vidéo de session par ligne, déposée par un moniteur. personnes = prénoms des personnes reconnaissables, ou « non reconnaissable ».",
+          "cle": "media", "cle_unique": true, "date_reference": "date", "ecrit_par": ["capitaine"],
+          "colonnes": {
+            "media": {"type": "texte", "obligatoire": true, "perso": "non", "format": "^V-\\d+$"},
+            "date": {"type": "date", "obligatoire": true, "perso": "non"},
+            "event": {"type": "texte", "obligatoire": true, "perso": "non", "ref": "events.Events.event"},
+            "fichier": {"type": "texte", "obligatoire": true, "perso": "non", "max": 200},
+            "duree_s": {"type": "nombre", "obligatoire": true, "perso": "non", "min": 1, "max": 600},
+            "personnes": {"type": "texte", "obligatoire": true, "perso": "perso", "finalite": "vérifier l'accord de chaque personne avant publication", "conservation_jours": 365, "max": 200},
+            "moment": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["ouverture", "action", "fin"]},
+            "description": {"type": "texte", "obligatoire": true, "perso": "perso", "finalite": "choisir et ordonner les vidéos", "conservation_jours": 365, "max": 300},
+            "coup_de_coeur": {"type": "oui_non", "obligatoire": false, "perso": "non"}
+          }
+        },
+        "Publications": {
+          "description": "Une story ou un reel préparé : plan de montage, textes, légende, statut. Rien n'est publié sans validation.",
+          "cle": "pub", "cle_unique": true, "date_reference": "date", "ecrit_par": ["capitaine"],
+          "colonnes": {
+            "pub": {"type": "texte", "obligatoire": true, "perso": "non", "format": "^P-\\d+$"},
+            "date": {"type": "date", "obligatoire": true, "perso": "non"},
+            "heure": {"type": "texte", "obligatoire": true, "perso": "non", "format": "^\\d{2}:\\d{2}$"},
+            "format": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["Story", "Reel", "Story annonce"]},
+            "event": {"type": "texte", "obligatoire": true, "perso": "non", "ref": "events.Events.event"},
+            "clips": {"type": "texte", "obligatoire": true, "perso": "non", "max": 500},
+            "textes": {"type": "texte", "obligatoire": false, "perso": "perso", "finalite": "textes de la story (prénoms autorisés seulement)", "conservation_jours": 365, "max": 1000},
+            "legende": {"type": "texte", "obligatoire": false, "perso": "perso", "finalite": "légende du reel (prénoms autorisés seulement)", "conservation_jours": 365, "max": 1500},
+            "hashtags": {"type": "texte", "obligatoire": false, "perso": "non", "max": 300},
+            "statut": {"type": "texte", "obligatoire": true, "perso": "non", "valeurs": ["À valider", "Programmée (simulé)", "Publiée"]}
+          }
+        }
+      }
+    },
     "gouvernance": {
       "description": "Base GOUVERNANCE — traçabilité des automatisations, séparée des données métier (droits d'accès et conservation à part).",
       "onglets": {

@@ -2,9 +2,9 @@
 
 > Généré par `tools/qa.py` à chaque build. Ne pas modifier à la main.
 
-**⚠️ QA passée avec réserves** · niveau **demo** · hébergement **standard** · contrat de données `54dbe54363`
+**⚠️ QA passée avec réserves** · niveau **demo** · hébergement **standard** · contrat de données `941e34d675`
 
-Cahier de tests `2f85385e92` : **non validé par un testeur**
+Cahier de tests `b8632b3703` : **non validé par un testeur**
 
 ## Ce que nous vous garantissons
 
@@ -22,6 +22,10 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 | EX-10 | Les accès (Google, n8n, IA) sont nominatifs et retirables en fin de contrat ; l'appli Google est publiée (plus de mode Testing). | manuel : Liste des accès revue + procédure de sortie testée | 🕓 contrôle manuel à faire |
 | EX-11 | Une erreur d'exécution est journalisée dans l'onglet Journal, visible par l'équipe. | JOURNAL-ERREURS · manuel : Dans n8n, chaque workflow a « Gouvernance — Journal des erreurs » comme Error workflow (Settings) | 🕓 contrôle manuel à faire |
 | EX-12 | L'historique d'exécutions de n8n ne conserve pas les données des vacanciers au-delà du nécessaire. | manuel : Instance n8n réglée pour ne garder que les exécutions en erreur, avec une durée de rétention courte (variables EXECUTIONS_DATA_*) — à vérifier sur la version installée | 🕓 contrôle manuel à faire |
+| EX-13 | Le go / no-go d'un event est toujours décidé par l'école : le Capitaine conseille, il ne décide pas et ne prévient personne tout seul. | ECRITURE-PROPRIETAIRE · IA-ACTION · 3/3 scénarios | ✅ respectée |
+| EX-14 | Une inscription (places, niveau, liste d'attente, matos prêté) est décidée par les règles de l'école, jamais par l'IA ; si l'IA ne répond pas, personne n'est inscrit. | IA-GARDE · 6/6 scénarios | ✅ respectée |
+| EX-15 | Aucune vidéo n'est proposée à la publication si une personne reconnaissable n'a pas donné son accord ; rien n'est publié sans validation. | IA-ACTION · 4/4 scénarios | ✅ respectée |
+| EX-16 | L'accord pour apparaître sur les vidéos est recueilli par écrit à l'inscription (par un parent pour un mineur). | manuel : Formulation de l'accord validée avec l'école, et preuve conservée (onglet Inscriptions, colonne image_ok + message d'origine) | 🕓 contrôle manuel à faire |
 
 ## QA gates
 
@@ -37,7 +41,7 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 | IA-ADAPTATEUR | Modèle et endpoint IA viennent du manifeste, jamais du code | ✅ |
 | IA-GARDE | Toute réponse IA est relue par du code (lecture prudente, repli) avant usage | ✅ |
 | IA-ACTION | Aucune action vers l'extérieur en aval d'une IA sans validation humaine | ✅ |
-| SORTIES | Les données ne partent que vers les domaines déclarés | ⚠️ 6 constat(s) |
+| SORTIES | Les données ne partent que vers les domaines déclarés | ⚠️ 7 constat(s) |
 | SECRETS | Aucun secret ni credential dans le repo | ✅ |
 | PURGE | Les données personnelles sont purgées automatiquement à échéance | ⚠️ 2 constat(s) |
 | SCENARIOS | Scénarios de test issus des exigences du client : tous passent | ✅ |
@@ -45,7 +49,7 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 ## Constats
 
 **VALIDATION-TESTEUR**
-- ⚠️ Cahier de tests 2f85385e92 pas encore validé par un testeur (python3 tools/qa.py maximum-kite --signer "Prénom")
+- ⚠️ Cahier de tests b8632b3703 pas encore validé par un testeur (python3 tools/qa.py maximum-kite --signer "Prénom")
 
 **CONTRAT**
 - matos/Parc : 18 lignes de démo validées
@@ -55,10 +59,14 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 - reservations/Demandes : 4 lignes de démo validées
 - reservations/Réservations : 8 lignes de démo validées
 - reservations/Messages : 1 lignes de démo validées
+- events/Events : 4 lignes de démo validées
+- events/Inscriptions : 20 lignes de démo validées
+- events/Annonces : 1 lignes de démo validées
+- events/Médias : 6 lignes de démo validées
 
 **PERSO**
 - ⚠️ matos/Utilisations.client : copie de reservations.Réservations.client — minimisation : le lien par clé suffit, colonne à supprimer
-- 10 colonnes de données personnelles déclarées, chacune avec finalité et durée
+- 21 colonnes de données personnelles déclarées, chacune avec finalité et durée
 - Des messages de vacanciers sont envoyés au fournisseur IA (Anthropic (API directe)) : couvert par le contrat de sous-traitance (EX-09)
 
 **JOURNAL**
@@ -66,8 +74,16 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 - Messages ← accueil · validation : modèle fixe — pas de texte généré par l'IA
 - Réservations ← accueil · validation : non requise — changement de statut par les règles
 - Demandes ← accueil · validation : humaine — réponse IA en attente de validation dans la page, rien n'est envoyé
+- Events ← capitaine · validation : non requise — conseil calculé par les règles ; la décision et les messages restent à l'école
+- Inscriptions ← capitaine · validation : humaine — inscription « Nouveau », réponse IA à valider dans la page, rien n'est envoyé
+- Publications ← capitaine · validation : humaine — story et reel « À valider » dans la page, rien n'est publié
+- Médias ← capitaine · validation : non requise — fiches saisies par le moniteur
 - Demandes ← gouvernance · validation : non requise — durées de conservation du contrat
 - Réservations ← gouvernance · validation : non requise — durées de conservation du contrat
+- Inscriptions ← gouvernance · validation : non requise — durées de conservation du contrat
+- Annonces ← gouvernance · validation : non requise — durées de conservation du contrat
+- Médias ← gouvernance · validation : non requise — durées de conservation du contrat
+- Publications ← gouvernance · validation : non requise — durées de conservation du contrat
 - Brief ← greeur · validation : non requise — calcul par les règles, sans IA
 - Dégâts ← greeur · validation : humaine — dégât « À traiter » dans la page du Gréeur
 
@@ -75,11 +91,12 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 - Modèle : claude-haiku-5-5 · Anthropic (API directe)
 
 **IA-GARDE**
-- 3 appels IA, tous suivis d'une relecture par le code
+- 6 appels IA, tous suivis d'une relecture par le code
 
 **SORTIES**
 - ⚠️ cdnjs.cloudflare.com : autorisé en démo seulement — librairie Excel des pages de démo — à embarquer avant la prod
 - ⚠️ claude.ai : autorisé en démo seulement — pages de démo hébergées en artefact (window.claude) — remplacées par l'hébergement du client en prod
+- ⚠️ exemple-inscription.fr : autorisé en démo seulement — lien d'inscription aux events fictif
 - ⚠️ exemple-paiement.fr : autorisé en démo seulement — lien d'acompte fictif
 - ⚠️ fonts.googleapis.com : autorisé en démo seulement — polices des pages de démo — à embarquer avant la prod
 - ⚠️ g.page : autorisé en démo seulement — lien d'avis Google fictif
@@ -88,25 +105,30 @@ Cahier de tests `2f85385e92` : **non validé par un testeur**
 - docs.google.com : Google Sheets du client (bases)
 
 **SECRETS**
-- 49 fichiers du repo scannés
+- 71 fichiers du repo scannés
 
 **PURGE**
 - ⚠️ Utilisations (client) : purge automatique impossible (pas de clé unique) — purge manuelle à prévoir
 - ⚠️ Messages (contact, texte) : purge automatique impossible (pas de clé unique) — purge manuelle à prévoir
 - Demandes : purge automatique (contact 180 j, message 180 j, resume 180 j, reponse 180 j)
 - Réservations : purge automatique (client 1095 j, contact 1095 j, participants 30 j)
+- Inscriptions : purge automatique (contact 365 j, nom 365 j, image_ok 1095 j, message 180 j, reponse 180 j)
+- Annonces : purge automatique (contact 365 j, texte 365 j)
+- Médias : purge automatique (personnes 365 j, description 365 j)
+- Publications : purge automatique (textes 365 j, legende 365 j)
 
 **SCENARIOS**
-- 19 scénarios dans 1 fichier(s), 19 réussis
+- 32 scénarios dans 2 fichier(s), 32 réussis
 
 ## Avant la mise en production
 
 Passer `niveau` à `prod` dans `gouvernance/gouvernance.json` rend tout ceci bloquant :
 
-- [ ] Cahier de tests 2f85385e92 pas encore validé par un testeur (python3 tools/qa.py maximum-kite --signer "Prénom")
+- [ ] Cahier de tests b8632b3703 pas encore validé par un testeur (python3 tools/qa.py maximum-kite --signer "Prénom")
 - [ ] matos/Utilisations.client : copie de reservations.Réservations.client — minimisation : le lien par clé suffit, colonne à supprimer
 - [ ] cdnjs.cloudflare.com : autorisé en démo seulement — librairie Excel des pages de démo — à embarquer avant la prod
 - [ ] claude.ai : autorisé en démo seulement — pages de démo hébergées en artefact (window.claude) — remplacées par l'hébergement du client en prod
+- [ ] exemple-inscription.fr : autorisé en démo seulement — lien d'inscription aux events fictif
 - [ ] exemple-paiement.fr : autorisé en démo seulement — lien d'acompte fictif
 - [ ] fonts.googleapis.com : autorisé en démo seulement — polices des pages de démo — à embarquer avant la prod
 - [ ] g.page : autorisé en démo seulement — lien d'avis Google fictif
@@ -117,14 +139,18 @@ Passer `niveau` à `prod` dans `gouvernance/gouvernance.json` rend tout ceci blo
 - [ ] EX-10 : Liste des accès revue + procédure de sortie testée
 - [ ] EX-11 : Dans n8n, chaque workflow a « Gouvernance — Journal des erreurs » comme Error workflow (Settings)
 - [ ] EX-12 : Instance n8n réglée pour ne garder que les exécutions en erreur, avec une durée de rétention courte (variables EXECUTIONS_DATA_*) — à vérifier sur la version installée
+- [ ] EX-16 : Formulation de l'accord validée avec l'école, et preuve conservée (onglet Inscriptions, colonne image_ok + message d'origine)
 
 ## Versions livrées
 
 | Workflow | Version |
 |---|---|
-| Accueil — Après le cours | `4edbf296df` |
-| Accueil — Demande de réservation | `7fe0ac54bc` |
+| Accueil — Après le cours | `daf34fb0da` |
+| Accueil — Demande de réservation | `1554778044` |
+| Capitaine — Conseil go / no-go de la veille | `0d508493db` |
+| Capitaine — Demande d'inscription | `e720692eba` |
+| Capitaine — Story et reel d'une session | `34f78ba249` |
 | Gouvernance — Journal des erreurs | `a908b2ef3a` |
-| Gouvernance — Purge des données personnelles | `0f1a224471` |
-| Gréeur — Brief matos du lundi | `7f72705c53` |
-| Gréeur — Signalement d'un dégât | `789494c7bd` |
+| Gouvernance — Purge des données personnelles | `e689e709c7` |
+| Gréeur — Brief matos du lundi | `d7daeb3ecd` |
+| Gréeur — Signalement d'un dégât | `93d9b41161` |

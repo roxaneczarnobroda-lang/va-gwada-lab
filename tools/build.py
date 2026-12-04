@@ -8,9 +8,10 @@ Usage (depuis la racine du repo) :
 Sources (on ne modifie QUE celles-ci) :
     clients/<client>/data/contrat.json          CONTRAT DE DONNÉES : onglets, colonnes, types, données perso, conservation
     clients/<client>/gouvernance/gouvernance.json  MANIFESTE : IA, sorties autorisées, journal, exigences du client
-    clients/<client>/sheets.json                IDs des deux Google Sheets
+    clients/<client>/sheets.json                IDs des Google Sheets (une par base)
     clients/<client>/data/matos.json            base Matos : parc, dégâts, utilisations, hypothèses
     clients/<client>/data/reservations.json     base Réservations : règles école, vent, demandes, réservations, messages
+    clients/<client>/data/events.json           base Events : règles du Capitaine, events, inscriptions, annonces, médias, publications
     clients/<client>/<agent>/demonstrateur/*.src.html
     clients/<client>/<agent>/n8n/code/*.js
 
@@ -24,8 +25,8 @@ Gouvernance « by design » (rien à faire à la main, tout est ajouté ici) :
 Produit :
     clients/<client>/<agent>/demonstrateur/<agent>.html   pages de démo (données + règles intégrées)
     clients/<client>/<agent>/n8n/*.json                   workflows à importer dans n8n
-    clients/<client>/data/generes/matos.xlsx, reservations.xlsx
-                                                          les deux bases, dates calculées à partir d'aujourd'hui,
+    clients/<client>/data/generes/<base>.xlsx
+                                                          les bases, dates calculées à partir d'aujourd'hui,
                                                           mêmes onglets et colonnes que les Google Sheets
 
 Credentials n8n : jamais dans le repo. Si clients/<client>/credentials.local.json existe
@@ -53,6 +54,7 @@ read = lambda p: (C / p).read_text(encoding="utf-8")
 SHEETS = {k: v for k, v in json.loads(read("sheets.json")).items() if not k.startswith("_")}
 MATOS = json.loads(read("data/matos.json"))
 RESAS = json.loads(read("data/reservations.json"))
+EVENTS = json.loads(read("data/events.json"))
 GOV = Client(CLIENT)
 TODAY = date.today()
 J = lambda j: (TODAY + timedelta(days=j)).isoformat()
@@ -79,7 +81,14 @@ inject("accueil/demonstrateur/accueil.src.html", "accueil/demonstrateur/accueil.
           "/*__DATA__*/null": js_json({"accueil": RESAS, "greeur": MATOS}),
           "/*__SHEETS__*/null": js_json(SHEETS)})
 
-# ---------------------------------------------------------------- 2. Les deux bases en Excel
+CAP_REGLES = read("capitaine/n8n/code/capitaine_regles.js")
+assert "</script" not in CAP_REGLES
+inject("capitaine/demonstrateur/capitaine.src.html", "capitaine/demonstrateur/capitaine.html",
+       **{"/*__REGLES__*/": ACC_REGLES + "\n" + CAP_REGLES,
+          "/*__DATA__*/null": js_json({"capitaine": EVENTS, "accueil": RESAS, "greeur": MATOS}),
+          "/*__SHEETS__*/null": js_json(SHEETS)})
+
+# ---------------------------------------------------------------- 2. Les bases en Excel
 # Mêmes onglets et colonnes que les Google Sheets : un seul schéma partout, celui du CONTRAT (data/contrat.json).
 SCHEMA = {base: {tab: GOV.colonnes(base, tab) for tab in tabs} for base, tabs in GOV.contrat.items()}
 oui = lambda b: "oui" if b else "non"
@@ -93,6 +102,13 @@ ROWS = {
                  for d in RESAS["demandes"]],
     "Réservations": [{**r, "date": J(r["j"])} for r in RESAS["reservations"]],
     "Messages": [{**m, "date": J(m["j"])} for m in RESAS["messages"]],
+    "Events": [{**e, "date": J(e["j"])} for e in EVENTS["events"]],
+    "Inscriptions": [{**i, "recu": J(i["recu_j"]) + " 10:00"} for i in EVENTS["inscriptions"]]
+                    + [{**m, "recu": (datetime.now() - timedelta(minutes=m.get("recu_min", 0))).strftime("%Y-%m-%d %H:%M"), "nb": 1, "statut": "Nouveau"}
+                       for m in EVENTS["messages_entrants"]],
+    "Annonces": [{**a, "date": J(a["j"])} for a in EVENTS["annonces"]],
+    "Médias": [{**m, "date": J(m["j"])} for m in EVENTS["medias"]],
+    "Publications": EVENTS["publications"],
     "Journal": [],
 }
 LISEZ_MOI = {base: [f"{GOV.contrat_brut['bases'][base]['description']} — {GOV.manifeste['client']} — DONNÉES FICTIVES (démo VA Gwada)",
@@ -231,6 +247,7 @@ def names(nodes):
 
 G = lambda f: read(f"greeur/n8n/code/{f}")
 A = lambda f: read(f"accueil/n8n/code/{f}")
+Cp = lambda f: read(f"capitaine/n8n/code/{f}")
 
 
 def workflows():
@@ -298,6 +315,68 @@ def workflows():
     for a, b in (("Lignes Utilisations", "Ajouter aux Utilisations"), ("Lignes Messages", "Ajouter aux Messages"), ("Statut Terminé", "Mettre à jour Réservations")):
         conn.update(chain(a, b))
     W[("accueil", "accueil-apres-le-cours", "Accueil — Après le cours")] = (n, conn)
+
+    # Le Capitaine : mêmes outils que l'Accueil (vent, moniteurs, matos), plus ses propres règles.
+    CAP = ("const R = " + json.dumps(RESAS["regles"], ensure_ascii=False) + ";\nconst RC = " + json.dumps(EVENTS["regles"], ensure_ascii=False)
+           + ";\n" + A("accueil_regles.js") + "\n" + Cp("capitaine_regles.js"))
+
+    # Capitaine 1 : demande d'inscription. Le formulaire simule un DM Instagram / un email.
+    n = [form("Message reçu", "Le Capitaine — simuler une demande d'inscription",
+              "Ce qu'un rider écrirait sur Instagram ou par email pour un event, dans n'importe quelle langue.",
+              [{"fieldLabel": "Canal", "fieldType": "dropdown", "requiredField": True,
+                "fieldOptions": {"values": [{"option": "Instagram"}, {"option": "Email"}]}},
+               {"fieldLabel": "Expéditeur", "requiredField": True, "placeholder": "@pseudo ou adresse email"},
+               {"fieldLabel": "Message", "fieldType": "textarea", "requiredField": True}], "capitaine-inscription"),
+         sheet_read("Lire Events", "events", "Events", [220, 0]),
+         sheet_read("Lire Inscriptions", "events", "Inscriptions", [440, 0], True),
+         sheet_read("Lire Réservations", "reservations", "Réservations", [660, 0], True),
+         sheet_read("Lire Parc", "matos", "Parc", [880, 0], True),
+         sheet_read("Lire Dégâts", "matos", "Dégâts", [1100, 0], True),
+         code_node("Préparer la lecture IA", CAP + "\n" + Cp("cap_lecture.js"), [1320, 0]),
+         claude("Claude lit le message", [1540, 0]),
+         code_node("Décider : places, niveau, matos", CAP + "\n" + Cp("cap_decider.js"), [1760, 0]),
+         claude("Claude rédige la réponse", [1980, 0]),
+         code_node("Construire la ligne Inscriptions", Cp("cap_ligne_inscription.js"), [2200, 0]),
+         sheet_write("Ajouter aux Inscriptions", "events", "Inscriptions", [2420, 0],
+                     validation="humaine — inscription « Nouveau », réponse IA à valider dans la page, rien n'est envoyé")]
+    W[("capitaine", "capitaine-inscription", "Capitaine — Demande d'inscription")] = (n, chain(*names(n)))
+
+    # Capitaine 2 : conseil go / no-go, chaque soir à 17h pour les events du lendemain. La décision reste à l'école.
+    n = [{"parameters": {"rule": {"interval": [{"field": "days", "triggerAtHour": 17}]}},
+          "name": "Chaque soir 17h", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0]},
+         sheet_read("Lire Events", "events", "Events", [220, 0]),
+         sheet_read("Lire Inscriptions", "events", "Inscriptions", [440, 0], True),
+         sheet_read("Lire Vent", "reservations", "Vent", [660, 0], True),
+         sheet_read("Lire Réservations", "reservations", "Réservations", [880, 0], True),
+         sheet_read("Lire Parc", "matos", "Parc", [1100, 0], True),
+         sheet_read("Lire Dégâts", "matos", "Dégâts", [1320, 0], True),
+         code_node("Conseil pour demain", CAP + "\n" + Cp("cap_gonogo.js"), [1540, 0]),
+         sheet_write("Écrire le conseil", "events", "Events", [1760, 0], operation="update", match="event",
+                     validation="non requise — conseil calculé par les règles ; la décision et les messages restent à l'école")]
+    W[("capitaine", "capitaine-go-no-go", "Capitaine — Conseil go / no-go de la veille")] = (n, chain(*names(n)))
+
+    # Capitaine 3 : vidéos d'une session → vidéos publiables (accord de chacun) + textes de la story et du reel, à valider.
+    n = [form("Vidéos de la session", "Le Capitaine — déposer les vidéos d'une session",
+              "Une ligne par vidéo : fichier | durée (s) | qui (prénoms ou « non reconnaissable ») | moment (ouverture, action, fin) | ce qu'on voit. Ajoute ♥ pour un coup de cœur.",
+              [{"fieldLabel": "Event", "requiredField": True, "placeholder": "E-00"},
+               {"fieldLabel": "Vidéos", "fieldType": "textarea", "requiredField": True,
+                "placeholder": "lea_saut.mp4 | 9 | Léa | action | Saut de Léa devant le bateau ♥"}], "capitaine-videos"),
+         sheet_read("Lire Events", "events", "Events", [220, 0]),
+         sheet_read("Lire Inscriptions", "events", "Inscriptions", [440, 0], True),
+         sheet_read("Lire Médias", "events", "Médias", [660, 0], True),
+         sheet_read("Lire Publications", "events", "Publications", [880, 0], True),
+         code_node("Ajouter les vidéos et choisir", CAP + "\n" + Cp("cap_insta_choix.js"), [1100, 0]),
+         claude("Claude écrit les textes", [1320, -160]),
+         code_node("Lignes Publications", CAP + "\n" + Cp("cap_insta_lignes.js"), [1540, -160]),
+         sheet_write("Ajouter aux Publications", "events", "Publications", [1760, -160],
+                     validation="humaine — story et reel « À valider » dans la page, rien n'est publié"),
+         code_node("Lignes Médias", flat("_medias"), [1320, 200]),
+         sheet_write("Ajouter aux Médias", "events", "Médias", [1540, 200], validation="non requise — fiches saisies par le moniteur")]
+    conn = chain("Vidéos de la session", "Lire Events", "Lire Inscriptions", "Lire Médias", "Lire Publications", "Ajouter les vidéos et choisir")
+    conn["Ajouter les vidéos et choisir"] = {"main": [[lien(x) for x in ("Claude écrit les textes", "Lignes Médias")]]}
+    conn.update(chain("Claude écrit les textes", "Lignes Publications", "Ajouter aux Publications"))
+    conn.update(chain("Lignes Médias", "Ajouter aux Médias"))
+    W[("capitaine", "capitaine-story-reel", "Capitaine — Story et reel d'une session")] = (n, conn)
     return W
 
 
@@ -440,7 +519,7 @@ for local in ([False, True] if CREDS else [False]):
         out = dossier / (fname + (".local.json" if local else ".json"))
         out.write_text(json.dumps(wf, ensure_ascii=False, indent=2), encoding="utf-8")
 
-print(f"OK {CLIENT} : 2 pages, {len(SCHEMA)} bases Excel (dates à partir du {TODAY}), {len(VERSIONS)} workflows n8n gouvernés"
+print(f"OK {CLIENT} : 3 pages, {len(SCHEMA)} bases Excel (dates à partir du {TODAY}), {len(VERSIONS)} workflows n8n gouvernés"
       + (" (+ versions .local branchées)" if CREDS else ""))
 
 # ---------------------------------------------------------------- 5. QA gates

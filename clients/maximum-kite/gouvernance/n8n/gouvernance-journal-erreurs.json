@@ -79,7 +79,7 @@
     },
     {
       "parameters": {
-        "content": "## Gouvernance VA Gwada\nVersion **a908b2ef3a** · contrat **54dbe54363**\n\nGénéré par `tools/build.py` : ne pas modifier ici. Chaque écriture passe par un node **Garde** (contrat de données) puis un node **Journal** (onglet Journal).\n\nSettings → Error workflow : « Gouvernance — Journal des erreurs ».",
+        "content": "## Gouvernance VA Gwada\nVersion **a908b2ef3a** · contrat **941e34d675**\n\nGénéré par `tools/build.py` : ne pas modifier ici. Chaque écriture passe par un node **Garde** (contrat de données) puis un node **Journal** (onglet Journal).\n\nSettings → Error workflow : « Gouvernance — Journal des erreurs ».",
         "height": 220,
         "width": 420,
         "color": 4

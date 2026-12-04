@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Capitaine — démo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: le capitaine du bateau de sécu : il prépare la décision, il ne la prend pas ; chaque recommandation dit pourquoi
+   IDEA: même système que le Gréeur et l'Accueil (même école, mêmes fichiers) : lagon, jaune voile, corail alerte
+   PICTURE: un event se remplit, la météo tranche la veille, les vidéos de la session deviennent une story et un reel
+   LAYOUT: bandeau lagon avec les messages + À traiter, puis onglets de travail */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f6f6,#0b1d21);--card:light-dark(#ffffff,#122a30);--ink:light-dark(#0d2429,#e6f0f0);
+--soft:light-dark(#4b6267,#9fb7ba);--line:light-dark(#d5e2e3,#24434a);
+--lagon:#0c4a55;--lagon2:light-dark(#0f6170,#5cc2cf);--sail:#f5c518;--coral:light-dark(#d9402a,#ff7a63);
+--ok:light-dark(#1f7a4d,#5fd39a);--warn:light-dark(#9a6a00,#f5c518)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:750;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px);font-stretch:85%}h2{font-size:clamp(24px,3vw,32px);font-stretch:90%}h3{font-size:18px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--lagon);color:#eef7f7}
+.top .lead{color:#bfe0e3;max-width:64ch;margin:10px 0 0}
+.note{font-size:13px;color:var(--soft)}.top .note{color:#9fcfd4}.top .panel .note{color:var(--soft)}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;margin-top:28px;align-items:start}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;box-shadow:0 18px 40px -28px rgba(0,0,0,.6)}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+textarea{min-height:80px;resize:vertical}
+:focus-visible{outline:3px solid var(--sail);outline-offset:2px}
+button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--lagon2);background:transparent;color:var(--lagon2);cursor:pointer}
+button.main{background:var(--lagon);border-color:var(--lagon);color:#fff}
+button.sail{background:var(--sail);border-color:var(--sail);color:#1b1500}
+button.sm{min-height:36px;padding:0 12px;font-size:13px}
+button:disabled{opacity:.5;cursor:wait}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+label{font-size:13px;font-weight:600;color:var(--soft);display:block;margin-bottom:4px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.stat{border-radius:14px;padding:12px 14px;background:var(--bg)}
+.stat b{display:block;font-size:34px;font-stretch:80%;line-height:1}
+.stat span{font-size:13px;color:var(--soft)}
+.todo{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.todo li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:10px 12px;font-size:15px}
+.todo .why{display:block}
+.inbox{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.inbox li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:10px 12px;border:1.5px solid transparent}
+.inbox li.sel{border-color:var(--sail)}
+.inbox .ex{display:block;font-size:14px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bubble{background:light-dark(#e7f3ef,#183a35);border-radius:14px 14px 14px 4px;padding:12px 14px;font-size:15px;white-space:pre-line}
+.bubble.out{background:light-dark(#fff6d6,#3a3110);border-radius:14px 14px 4px 14px}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.s-OK{background:light-dark(#dcf2e6,#173b2a);color:var(--ok)}
+.s-surv{background:light-dark(#fdf1c7,#3a3110);color:var(--warn)}
+.s-remp{background:light-dark(#fde0da,#40201a);color:var(--coral)}
+.s-immo{background:var(--coral);color:#fff}
+.s-info{background:light-dark(#dbeef1,#173840);color:var(--lagon2)}
+.step{border-top:1.5px solid var(--line);margin-top:16px;padding-top:14px}
+.step h3{display:flex;gap:8px;align-items:center}
+.step h3 i{font-style:normal;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--lagon);color:#fff;font-size:13px}
+.checks{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.checks li{display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:6px}
+.checks .y{color:var(--ok);font-weight:800}.checks .n{color:var(--coral);font-weight:800}.checks .w{color:var(--warn);font-weight:800}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:8px;border:1.5px solid transparent;font-size:15px}
+.opt:has(input:checked){border-color:var(--sail)}
+.opt input{width:20px;height:20px;margin-top:2px}
+.part{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-top:6px;align-items:end}
+nav.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;border-bottom:1.5px solid var(--line)}
+nav.tabs button{flex:none;border:0;border-radius:10px 10px 0 0;color:var(--soft)}
+nav.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 -3px 0 var(--sail)}
+.view{background:var(--card);border-radius:0 0 18px 18px;padding:22px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--soft);font-weight:600;padding:8px;border-bottom:1.5px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.flash td{animation:fl 2.4s ease-out}
+@keyframes fl{from{background-color:rgba(245,197,24,.45)}to{background-color:rgba(245,197,24,0)}}
+@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}}
+.why{font-size:13px;color:var(--soft)}
+.plan{display:grid;grid-template-columns:7.5em repeat(3,minmax(0,1fr));gap:8px}
+.plan .h{font-size:13px;font-weight:600;color:var(--soft);padding:4px}
+.plan .c{background:var(--bg);border-radius:12px;padding:10px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.plan .c .r{background:var(--card);border-radius:8px;padding:6px 8px}
+@media(max-width:700px){.plan{grid-template-columns:minmax(0,1fr)}.plan .h.col{display:none}.plan .c::before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--soft)}}
+.toast{margin-top:12px;padding:12px 14px;border-radius:12px;background:light-dark(#fff6d6,#3a3110);font-size:15px}
+.hide{display:none!important}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}.part{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.fill{height:10px;border-radius:999px;background:var(--bg);overflow:hidden;margin:8px 0 4px}
+.fill i{display:block;height:100%;background:var(--lagon2);border-radius:999px}
+.fill.full i{background:var(--ok)}
+.evs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.evs{grid-template-columns:minmax(0,1fr)}}
+.ev{background:var(--bg);border-radius:16px;padding:16px;border:1.5px solid transparent}
+.ev.sel{border-color:var(--sail)}
+.ev .meta{font-size:14px;color:var(--soft)}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
+.clip{background:var(--bg);border-radius:12px;overflow:hidden;font-size:13px;border:1.5px solid transparent}
+.clip.no{opacity:.55}
+.clip .th{aspect-ratio:9/12;display:grid;place-items:center;background:linear-gradient(160deg,#0f6170,#0c4a55 55%,#f5c518 160%);color:#fff;position:relative}
+.clip .th b{font-size:30px;opacity:.85}
+.clip .th span{position:absolute;right:8px;bottom:6px;font-size:12px;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:6px}
+.clip .th em{position:absolute;left:8px;top:6px;font-style:normal;font-size:12px;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:6px}
+.clip .bd{padding:8px 10px}
+.seq{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:8px}
+.seq li{display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,1.2fr);gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px 10px;font-size:14px}
+.seq li i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--lagon);color:#fff;font-weight:700}
+@media(max-width:600px){.seq li{grid-template-columns:2.2em minmax(0,1fr)}.seq li input{grid-column:1/-1}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<div class="row" style="justify-content:space-between">
+<div class="row" style="gap:14px">
+<svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" fill="none" stroke="#f5c518" stroke-width="4"/><circle cx="24" cy="24" r="5" fill="#f5c518"/><path d="M24 3v10M24 35v10M3 24h10M35 24h10M9 9l7 7M32 32l7 7M39 9l-7 7M16 32l-7 7" stroke="#f5c518" stroke-width="3.5" stroke-linecap="round"/></svg>
+<div><h1>Le Capitaine</h1><div class="note">Agent events &amp; Instagram · Maximum Kite · démo VA Gwada</div></div>
+</div>
+<button id="reset" style="border-color:#9fcfd4;color:#eef7f7">Revenir aux données de démo</button>
+</div>
+<p class="lead">Le Capitaine remplit les events (downwinds, clinics, sessions) : il inscrit selon le niveau et les places, tient la liste d'attente et relance quand ça ne se remplit pas. La veille, il prépare le go / no-go avec le vent, les moniteurs et le matos, mais c'est toi qui décides. Après la session, il choisit les vidéos publiables et prépare la story et le reel.</p>
+
+<div class="hero">
+<section class="panel" aria-labelledby="t-in">
+<div class="row" style="justify-content:space-between"><h2 id="t-in">Demandes d'inscription</h2><span class="pill s-info">Instagram + email (simulés)</span></div>
+<ul class="inbox" id="inbox"></ul>
+<details style="margin-top:12px"><summary class="why" style="cursor:pointer">Écrire un message test, comme un rider</summary>
+<div class="grid2" style="margin-top:10px"><div><label for="t-canal">Canal</label><select id="t-canal"><option>Instagram</option><option>Email</option></select></div><div><label for="t-contact">Expéditeur</label><input id="t-contact" value="@rider.test"></div></div>
+<label for="t-msg" style="margin-top:10px">Message (n'importe quelle langue)</label>
+<textarea id="t-msg" placeholder="Ex. Salut, je ride seul depuis 3 ans, je peux venir à la session coucher de soleil avec mon matos ?"></textarea>
+<div class="row" style="margin-top:10px"><button class="main" id="t-send">Recevoir ce message</button></div>
+</details>
+<div id="work" class="hide"></div>
+<div id="toast" class="toast hide" role="status"></div>
+</section>
+
+<section class="panel" aria-labelledby="t-todo">
+<div class="row" style="justify-content:space-between"><h2 id="t-todo">À traiter</h2><span class="pill s-OK" id="src">Données de démo</span></div>
+<div class="stats" id="stats"></div>
+<ul class="todo" id="todo"></ul>
+</section>
+</div>
+<p class="note" style="margin-top:16px" id="fict">Données fictives : riders, events, tarifs, vent et vidéos sont inventés. Le vent et les cours viennent de la démo de l'Accueil, le matos de celle du Gréeur. Aucun message ne part et rien n'est publié : Instagram sera branché une fois le projet lancé.</p>
+</div>
+</header>
+
+<main class="band">
+<div class="wrap">
+<nav class="tabs" role="tablist" aria-label="Vues">
+<button role="tab" data-v="events" aria-selected="true">Events</button>
+<button role="tab" data-v="insc" aria-selected="false">Inscriptions</button>
+<button role="tab" data-v="insta" aria-selected="false">Instagram</button>
+<button role="tab" data-v="ann" aria-selected="false">Messages envoyés</button>
+<button role="tab" data-v="regles" aria-selected="false">Règles</button>
+<button role="tab" data-v="xls" aria-selected="false">Fichier</button>
+</nav>
+
+<section class="view" id="v-events">
+<p class="why" style="margin-top:0">Pour chaque event à venir : le remplissage, et ce que le Capitaine conseille pour la météo et l'encadrement. Le vent vient de l'onglet Vent de l'Accueil, les moniteurs pris et le matos sorti de ses cours, les pièces immobilisées du Gréeur.</p>
+<div class="evs" id="evs"></div>
+<div id="ev-work"></div>
+</section>
+
+<section class="view hide" id="v-insc">
+<div class="row" style="justify-content:space-between"><h2>Inscriptions</h2><label class="row" style="gap:8px;margin:0;font-weight:400"><span>Event</span><select id="f-ev" style="width:auto"></select></label></div>
+<p class="why">Quand quelqu'un se désiste, la place est proposée au premier de la liste d'attente, avec un délai pour répondre. S'il ne répond pas, elle passe au suivant.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Rider</th><th>Event</th><th class="n">Pers.</th><th>Niveau</th><th>Matos</th><th>Vidéo</th><th>Statut</th></tr></thead><tbody id="tb-insc"></tbody></table></div>
+</section>
+
+<section class="view hide" id="v-insta">
+<h2>Vidéos des sessions</h2>
+<p class="why">Les moniteurs déposent leurs vidéos dans le dossier de la session. Le Capitaine garde celles où <b>toutes les personnes reconnaissables ont dit oui</b> à leur inscription, choisit l'ordre et les coupes, et l'IA écrit les textes. Il ne monte pas la vidéo : le montage se fait en quelques minutes dans Instagram (ou CapCut) en suivant le plan.</p>
+<div id="sessions"></div>
+<div id="insta-work"></div>
+<h2 style="margin-top:28px">Publications</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Quand</th><th>Format</th><th>Event</th><th>Plan</th><th>Statut</th></tr></thead><tbody id="tb-pub"></tbody></table></div>
+</section>
+
+<section class="view hide" id="v-ann"><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>À</th><th>Type</th><th>Message</th><th>Statut</th></tr></thead><tbody id="tb-ann"></tbody></table></div></section>
+
+<section class="view hide" id="v-regles">
+<h2>Ce que le Capitaine vérifie</h2>
+<p class="why">L'IA lit les messages et écrit les textes. Elle ne décide ni d'une inscription, ni du go / no-go, ni des vidéos publiées : ce sont ces règles. Plages de vent, directions et encadrement inventés pour la démo, à caler avec l'école.</p>
+<div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Event</th><th>Niveau min.</th><th class="n">Vent min</th><th class="n">Vent max</th><th>Directions</th><th class="n">Riders / moniteur</th><th class="n">Min. inscrits</th></tr></thead><tbody id="tb-types"></tbody></table></div>
+<h3 style="margin-top:22px">Les règles, en clair</h3>
+<ul id="rules" style="padding-left:20px"></ul>
+</section>
+
+<section class="view hide" id="v-xls">
+<h2>Les fichiers derrière l'agent</h2>
+<p>Un fichier par sujet, reliés par des identifiants. Le Capitaine a sa propre base, <b>Events</b>, et lit celles des deux autres agents.</p>
+<div class="grid3" style="margin-top:12px">
+<div class="bubble out" style="white-space:normal"><b>Events</b> (propre au Capitaine)<br>Events · Inscriptions · Annonces · Médias · Publications<div class="why">Clés : <b>event</b>, <b>insc</b>, <b>media</b>, <b>pub</b>.</div></div>
+<div class="bubble" style="white-space:normal"><b>Réservations</b> (Accueil, lu)<br>Vent · Réservations<div class="why">Le vent prévu ; les moniteurs et le matos déjà pris par un cours.</div></div>
+<div class="bubble" style="white-space:normal"><b>Matos</b> (Gréeur, lu)<br>Parc · Dégâts<div class="why">Les pièces que l'école peut prêter, moins celles immobilisées.</div></div>
+</div>
+<div class="row" style="margin:14px 0"><button class="sail" id="dl-e">Télécharger Events (.xlsx)</button></div>
+<p class="note" id="xls-state"></p>
+<h3 style="margin-top:28px">Brancher les Google Sheets</h3>
+<p>La page lit les trois Google Sheets de démo avec ton connecteur Google Sheets, et n'écrit que dans Events. n8n travaille sur les mêmes : une inscription qu'il a préparée apparaît dans les demandes.</p>
+<div id="sheet-box">
+<div class="grid3"><div><label for="sheet-e">ID Google Sheet Events</label><input id="sheet-e" autocomplete="off" spellcheck="false"></div><div><label for="sheet-r">ID Google Sheet Réservations</label><input id="sheet-r" autocomplete="off" spellcheck="false"></div><div><label for="sheet-m">ID Google Sheet Matos</label><input id="sheet-m" autocomplete="off" spellcheck="false"></div></div>
+<div class="row" style="margin-top:10px"><button class="main" id="sheet-load">Charger les Google Sheets</button><button id="sheet-refresh" class="hide">Recharger</button></div>
+</div>
+<p class="note" id="sheet-state"></p>
+</section>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script>
+{
+/*__REGLES__*/
+const DEMO = /*__DATA__*/null;
+const clone = o => JSON.parse(JSON.stringify(o));
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+const TODAY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; })();
+const J = j => aIso(new Date(TODAY.getTime() + j * A_DAY));
+const frD = s => { const d = aDate(s); return d ? d.toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'}) : s; };
+const LANGS = {fr: 'français', en: 'anglais', de: 'allemand', es: 'espagnol', it: 'italien', nl: 'néerlandais'};
+const pad = n => String(n).padStart(2, '0');
+const stamp = (d = new Date()) => `${aIso(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function fromDemo() {
+  const now = Date.now(), E = DEMO.capitaine;
+  return {
+    RC: clone(E.regles), R: clone(DEMO.accueil.regles), parc: clone(DEMO.greeur.parc), degats: clone(DEMO.greeur.degats),
+    vent: DEMO.accueil.vent.map(v => ({...v, date: J(v.j)})),
+    resas: DEMO.accueil.reservations.map(r => ({...r, date: J(r.j)})),
+    events: E.events.map(e => ({...e, date: J(e.j)})),
+    inscs: [...E.inscriptions.map(i => ({...i, recu: J(i.recu_j) + ' 10:00', message: '', reponse: '', proposition: ''})),
+      ...E.messages_entrants.map(m => ({insc: m.insc, recu: stamp(new Date(now - m.recu_min * 6e4)), event: '', canal: m.canal, contact: m.contact, nom: '', langue: '', nb: 1, niveau: '', matos_perso: '', image_ok: '', statut: 'Nouveau', message: m.message, reponse: '', proposition: ''}))],
+    ann: E.annonces.map(a => ({...a, date: J(a.j)})),
+    medias: E.medias.map(m => ({...m, date: J(m.j)})),
+    pubs: clone(E.publications),
+  };
+}
+let S = fromDemo(), cur = null, ig = null, flash = null, sample = null, mcp = null, downloads = null, src = 'demo';
+const ctx = () => ({RC: S.RC, R: S.R, inscs: S.inscs, vent: S.vent, resas: S.resas, parc: S.parc, degats: S.degats, today: TODAY});
+const ev = id => S.events.find(e => e.event === id);
+const tnom = code => (cType(S.RC, code) || {}).nom || code;
+const crLabel = c => (S.R.creneaux.find(x => x.code === c) || {}).label || c;
+const aVenir = () => S.events.filter(e => e.date >= J(0) && !/Termin|Annul/.test(e.statut)).sort((a, b) => a.date.localeCompare(b.date));
+const aDecider = () => aVenir().filter(e => !e.decision && e.date <= J(2));
+const sessionsAPublier = () => S.events.filter(e => /Termin/.test(e.statut) && S.medias.some(m => m.event === e.event) && !S.pubs.some(p => p.event === e.event && p.format !== 'Story annonce'));
+const ago = s => { const d = new Date(String(s).replace(' ', 'T')), m = Math.round((Date.now() - d) / 6e4); return isNaN(m) ? '' : m < 60 ? `il y a ${Math.max(m, 1)} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : frD(String(s).slice(0, 10)); };
+const stPill = s => /Inscrit|Go|Programm|Complet/.test(s) ? 's-OK' : /attente|proposée|Nouveau|Limite|À valider|compléter/.test(s) ? 's-surv' : /Désist|Refus|No-go|Annul|Réorient/.test(s) ? 's-remp' : 's-info';
+const annId = () => 'A-' + String(Math.max(0, ...S.ann.map(a => parseInt(String(a.annonce).replace(/\D/g, '')) || 0)) + 1).padStart(3, '0');
+const ckList = L => `<ul class="checks">${L.map(x => `<li><span class="${x.c}">${x.c === 'y' ? '✓' : x.c === 'w' ? '!' : '✗'}</span><span>${esc(x.t)}</span></li>`).join('')}</ul>`;
+
+/* ---------- rendu ---------- */
+function render() {
+  const nouv = S.inscs.filter(i => i.statut === 'Nouveau'), dec = aDecider(), prop = S.inscs.filter(i => i.statut === 'Place proposée');
+  const rel = aVenir().filter(e => cARelancer(e, ctx()) && !S.pubs.some(p => p.event === e.event && p.format === 'Story annonce')), pub = sessionsAPublier();
+  $('stats').innerHTML = [[nouv.length, 'demande(s) d\'inscription'], [dec.length, 'go / no-go à décider'], [prop.length + rel.length, 'place(s) libérée(s) ou relance(s)'], [pub.length, 'session(s) à publier']].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  const T = [];
+  nouv.forEach(i => T.push(['s-surv', i.canal, i.contact, i.message.slice(0, 70) + (i.message.length > 70 ? '…' : ''), `<button class="sm" data-open="${esc(i.insc)}">Traiter</button>`]));
+  dec.forEach(e => { const s = cEtat(e, ctx()); T.push([stPill(s.reco), 'Go / no-go', `${e.titre} · ${frD(e.date)}`, `Conseil : ${s.reco}${s.bloquant.length ? ' (' + s.bloquant[0] + ')' : ''}. La décision est la tienne.`, `<button class="sm" data-decide="${esc(e.event)}">Décider</button>`]); });
+  prop.forEach(i => T.push(['s-surv', 'Place proposée', `${i.nom} · ${ev(i.event)?.titre || i.event}`, `Il a ${S.RC.liste_attente_delai_h} h pour confirmer.`, `<button class="sm" data-confirm="${esc(i.insc)}">Il confirme</button>`]));
+  rel.forEach(e => { const r = cARelancer(e, ctx()); T.push(['s-surv', 'Relance', `${e.titre} · ${frD(e.date)}`, `${r.pct} % rempli à ${r.jours} jour(s) : ${r.libres} places libres.`, `<button class="sm" data-relance="${esc(e.event)}">Préparer</button>`]); });
+  S.pubs.filter(p => p.statut === 'À valider').forEach(p => T.push(['s-surv', 'Instagram', `${p.format} · ${ev(p.event)?.titre || p.event}`, `Préparé par n8n pour le ${frD(p.date)} à ${p.heure} : à relire.`, `<button class="sm" data-pubok="${esc(p.pub)}">Valider</button>`]));
+  pub.forEach(e => T.push(['s-info', 'Instagram', `${e.titre} · ${frD(e.date)}`, `${S.medias.filter(m => m.event === e.event).length} vidéo(s) déposée(s) : story et reel à préparer.`, `<button class="sm" data-insta="${esc(e.event)}">Préparer</button>`]));
+  if (!T.length) T.push(['s-OK', 'Tout est à jour', 'Rien à traiter', 'Les demandes et décisions arriveront ici.', '']);
+  $('todo').innerHTML = T.map(([c, l, t, w, b]) => `<li><span class="pill ${c}">${esc(l)}</span><span><b>${esc(t)}</b><span class="why">${esc(w)}</span></span>${b || '<span></span>'}</li>`).join('');
+
+  const inbox = S.inscs.filter(i => i.message).sort((a, b) => (a.statut !== 'Nouveau') - (b.statut !== 'Nouveau') || String(b.recu).localeCompare(String(a.recu)));
+  $('inbox').innerHTML = inbox.map(i => `<li class="${cur && cur.id === i.insc ? 'sel' : ''}"><span><span class="row" style="gap:6px"><span class="pill ${i.canal === 'Email' ? 's-info' : 's-surv'}">${esc(i.canal)}</span><b>${esc(i.contact)}</b><span class="why">${esc(ago(i.recu))}</span>${i.statut !== 'Nouveau' ? `<span class="pill ${stPill(i.statut)}">${esc(i.statut)}</span>` : i.reponse ? '<span class="pill s-info">Réponse préparée par n8n</span>' : ''}</span><span class="ex">${esc(i.message)}</span></span><button class="sm${i.statut === 'Nouveau' ? ' main' : ''}" data-open="${esc(i.insc)}">${i.statut === 'Nouveau' ? 'Traiter' : 'Revoir'}</button></li>`).join('') || '<li>Aucune demande.</li>';
+  renderEvents(); renderInsc(); renderInsta(); renderAnn(); renderRegles();
+}
+
+function renderEvents() {
+  $('evs').innerHTML = aVenir().map(e => {
+    const P = cPlaces(e, S.inscs), s = cEtat(e, ctx()), pct = Math.min(100, Math.round(P.pris / (aNum(e.places) || 1) * 100)), r = cARelancer(e, ctx());
+    const dec = e.decision ? `<span class="pill ${stPill(e.decision)}">Décision : ${esc(e.decision)}</span>` : `<span class="pill ${stPill(s.reco)}">Conseil : ${esc(s.reco)}</span>`;
+    return `<article class="ev${flash === e.event ? ' sel' : ''}"><div class="row" style="justify-content:space-between"><h3>${esc(e.titre)}</h3>${dec}</div>
+<div class="meta">${esc(frD(e.date))} · ${esc(e.horaire)} · ${esc(tnom(e.type))} · ${eur(aNum(e.prix) || 0)} · ${esc(e.event)}${e.report ? ' · ' + esc(e.report) : ''}</div>
+<div class="fill${P.libres ? '' : ' full'}"><i style="width:${pct}%"></i></div>
+<div class="meta"><b>${P.pris} / ${esc(e.places)}</b> places${P.attente.length ? ` · ${P.attente.length} en liste d'attente` : ''}${r ? ` · <span style="color:var(--warn)">${r.pct} % à J-${r.jours} : relance conseillée</span>` : ''}</div>
+${ckList(s.checks)}${s.report ? `<p class="why" style="margin:6px 0 0">Report possible : ${esc(aFrLong(s.report.date))}, ${esc(s.report.label)} (${s.report.vent.nds} nds ${esc(s.report.vent.dir)}).</p>` : ''}
+<div class="row" style="margin-top:10px;gap:8px">${e.decision ? '' : `<button class="sm main" data-decide="${esc(e.event)}">Décider go / no-go</button>`}${r ? `<button class="sm" data-relance="${esc(e.event)}">Relancer</button>` : ''}<button class="sm" data-list="${esc(e.event)}">Inscrits</button></div></article>`;
+  }).join('') || '<p>Aucun event à venir.</p>';
+}
+
+function renderInsc() {
+  const sel = $('f-ev'), v = sel.value;
+  sel.innerHTML = `<option value="">Tous</option>` + S.events.slice().sort((a, b) => a.date.localeCompare(b.date)).map(e => `<option value="${esc(e.event)}"${e.event === v ? ' selected' : ''}>${esc(frD(e.date) + ' · ' + e.titre)}</option>`).join('');
+  const L = S.inscs.filter(i => i.event && i.statut !== 'Nouveau' && (!sel.value || i.event === sel.value)).sort((a, b) => (ev(a.event)?.date || '').localeCompare(ev(b.event)?.date || '') || String(a.recu).localeCompare(String(b.recu)));
+  $('tb-insc').innerHTML = L.map(i => { const e = ev(i.event), att = e ? cPlaces(e, S.inscs).attente : [], rang = att.indexOf(i) + 1, futur = e && e.date >= J(0) && !/Termin|Annul/.test(e.statut);
+    const act = !futur ? '' : i.statut === 'Inscrit' ? `<button class="sm" data-desist="${esc(i.insc)}">Se désiste</button>` : i.statut === 'Place proposée' ? `<button class="sm main" data-confirm="${esc(i.insc)}">Il confirme</button> <button class="sm" data-desist="${esc(i.insc)}">Pas de réponse</button>` : i.statut === "Liste d'attente" ? `<button class="sm" data-desist="${esc(i.insc)}">Retirer</button>` : '';
+    return `<tr${flash === i.insc ? ' class="flash"' : ''}><td><b>${esc(i.nom)}</b><div class="why">${esc(i.canal)} · ${esc(i.contact)} · ${esc(LANGS[i.langue] || i.langue)}</div></td><td>${esc(e ? e.titre : i.event)}<div class="why">${esc(e ? frD(e.date) : '')}</div></td><td class="n">${esc(i.nb)}</td><td>${esc(i.niveau)}</td><td>${aYes(i.matos_perso) ? 'le sien' : i.matos_perso ? 'école' : '?'}</td><td>${aYes(i.image_ok) ? '<span class="pill s-OK">oui</span>' : i.image_ok ? '<span class="pill s-remp">non</span>' : '<span class="pill s-surv">à demander</span>'}</td><td><span class="pill ${stPill(i.statut)}">${esc(i.statut)}${rang ? ' n°' + rang : ''}</span><div class="row" style="margin-top:6px;gap:6px">${act}</div></td></tr>`; }).join('') || '<tr><td colspan="7">Aucune inscription.</td></tr>';
+}
+
+function renderInsta() {
+  const sess = S.events.filter(e => S.medias.some(m => m.event === e.event)).sort((a, b) => b.date.localeCompare(a.date));
+  $('sessions').innerHTML = sess.map(e => { const sel = cSelection(S.medias, e, S.inscs, S.RC), no = new Map(sel.exclus.map(x => [x.media, x.pourquoi])), fait = S.pubs.some(p => p.event === e.event && p.format !== 'Story annonce');
+    return `<div class="panel" style="box-shadow:none;border:1.5px solid var(--line);margin-top:14px"><div class="row" style="justify-content:space-between"><h3>${esc(e.titre)} · ${esc(frD(e.date))}</h3>${fait ? '<span class="pill s-OK">Story et reel préparés</span>' : `<button class="sm main" data-insta="${esc(e.event)}">Préparer story et reel</button>`}</div>
+<div class="clips">${S.medias.filter(m => m.event === e.event).map(m => `<div class="clip${no.has(m.media) ? ' no' : ''}"><div class="th"><em>${esc(m.media)}</em><b>▶</b><span>${esc(m.duree_s)} s</span></div><div class="bd"><b>${esc(m.description)}</b><div class="why">${esc(m.personnes || '—')}${aYes(m.coup_de_coeur) ? ' · ♥ coup de cœur' : ''}</div>${no.has(m.media) ? `<span class="pill s-remp" style="margin-top:4px;white-space:normal">${esc(no.get(m.media))}</span>` : '<span class="pill s-OK" style="margin-top:4px">publiable</span>'}</div></div>`).join('')}</div>
+<details style="margin-top:10px"><summary class="why" style="cursor:pointer">Ajouter une vidéo (comme un moniteur)</summary><div class="grid3" style="margin-top:8px"><div><label>Ce qu'on voit</label><input data-nv="description" data-ev="${esc(e.event)}" placeholder="Ex. Léa passe sous l'îlet"></div><div><label>Qui (prénoms, ou « non reconnaissable »)</label><input data-nv="personnes" data-ev="${esc(e.event)}" value="non reconnaissable"></div><div><label>Durée (s)</label><input data-nv="duree_s" data-ev="${esc(e.event)}" type="number" min="1" value="10"></div></div><div class="row" style="margin-top:8px"><button class="sm" data-addclip="${esc(e.event)}">Ajouter</button></div></details></div>`; }).join('') || '<p>Aucune vidéo déposée.</p>';
+  $('tb-pub').innerHTML = S.pubs.slice().reverse().map(p => `<tr${flash === p.pub ? ' class="flash"' : ''}><td style="white-space:nowrap">${esc(frD(p.date))}<div class="why">${esc(p.heure)}</div></td><td><b>${esc(p.format)}</b></td><td>${esc(ev(p.event)?.titre || p.event)}</td><td style="white-space:pre-line">${esc(p.clips)}${p.textes ? '\n' + esc(p.textes) : ''}${p.legende ? `<div class="why" style="margin-top:4px">${esc(p.legende)}</div>` : ''}${p.hashtags ? `<div class="why">${esc(p.hashtags)}</div>` : ''}</td><td><span class="pill ${stPill(p.statut)}">${esc(p.statut)}</span>${p.statut === 'À valider' ? `<div style="margin-top:6px"><button class="sm main" data-pubok="${esc(p.pub)}">Valider</button></div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5">Rien de programmé.</td></tr>';
+}
+function renderAnn() {
+  $('tb-ann').innerHTML = S.ann.slice().reverse().map(a => `<tr${flash && (a.event === flash || a.insc === flash) ? ' class="flash"' : ''}><td style="white-space:nowrap">${esc(frD(a.date))}</td><td>${esc(a.contact)}<div class="why">${esc(a.canal)} · ${esc(ev(a.event)?.titre || a.event)}</div></td><td>${esc(a.type)}</td><td style="white-space:pre-line">${esc(a.texte)}</td><td><span class="pill s-info">${esc(a.statut)}</span></td></tr>`).join('') || '<tr><td colspan="5">Rien d\'envoyé.</td></tr>';
+}
+function renderRegles() {
+  const RC = S.RC;
+  $('tb-types').innerHTML = RC.types.map(t => `<tr><td><b>${esc(t.nom)}</b><div class="why">${t.bateau ? 'bateau de sécurité · ' : ''}matos prêté : ${esc(t.matos_ecole.join(', '))}</div></td><td>${esc(t.niveau_min)}</td><td class="n">${t.vent_min}</td><td class="n">${t.vent_max}</td><td>${esc(t.directions.join(', ') || 'toutes')}</td><td class="n">${t.riders_par_moniteur}</td><td class="n">${t.min_inscrits}</td></tr>`).join('');
+  $('rules').innerHTML = [
+    `<b>Inscription</b> : le niveau doit être au moins celui de l'event (${esc(RC.niveaux.join(' → '))}). S'il manque, le Capitaine le demande au lieu d'inscrire. S'il est trop bas, il propose des cours de perfectionnement (l'Accueil). Plus de place, ou plus de matos à prêter : liste d'attente, dans l'ordre d'arrivée.`,
+    `<b>Liste d'attente</b> : à un désistement, la place est proposée au premier, qui a ${RC.liste_attente_delai_h} h pour confirmer. Sans réponse, elle passe au suivant.`,
+    `<b>Go / no-go</b> : conseil la veille à 17h. Go si le vent prévu est dans la plage de l'event à plus de ${RC.marge_vent_nds} nds des limites, la direction bonne, assez de moniteurs (${esc(S.R.moniteurs.join(', '))}, moins ceux pris par un cours) et de matos à prêter. « Limite » si on est à moins de ${RC.marge_vent_nds} nds d'une limite. Sinon no-go, avec la première date de report qui tient sur 7 jours. <b>La décision reste la tienne.</b>`,
+    `<b>Messages go / no-go et place libérée</b> : modèles fixes (français, anglais, allemand, espagnol), envoyés dans la langue de chaque rider après ton clic. Pas d'IA : ils doivent être prévisibles.`,
+    `<b>Relance</b> : un event ouvert à moins de ${RC.relance.jours_avant} jours et rempli à moins de ${RC.relance.remplissage_pct} % déclenche une story d'annonce et un message aux riders déjà venus au bon niveau.`,
+    `<b>Vidéos</b> : une vidéo n'est publiable que si toutes les personnes reconnaissables ont dit oui à leur inscription. Accord inconnu = exclue jusqu'à réponse. Story : ${RC.insta.story_clips_max} clips max, ${RC.insta.story_clip_s} s chacun, publiée à ${esc(RC.insta.story_heure)}. Reel : ${RC.insta.reel_clips_max} clips, ${RC.insta.reel_total_s} s en tout, le lendemain à ${esc(RC.insta.post_heure)}.`,
+  ].map(t => `<li style="margin-bottom:8px">${t}</li>`).join('');
+}
+
+/* ---------- demande d'inscription ---------- */
+function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('pas de JSON'); return JSON.parse(t.slice(a, b + 1)); }
+const quick = {modelTier: 'quick', cache: false};
+
+async function openDemande(id) {
+  const i = S.inscs.find(x => x.insc === id); if (!i) return;
+  cur = {id, i, q: null, dec: null};
+  render(); $('toast').classList.add('hide');
+  const w = $('work'); w.classList.remove('hide');
+  w.innerHTML = `<div class="step"><h3><i>1</i>Le message</h3><p class="note" style="margin:6px 0">${esc(i.canal)} · ${esc(i.contact)} · ${esc(ago(i.recu))}</p><p class="bubble" style="margin:0">${esc(i.message)}</p>${i.proposition ? `<p class="note" style="margin:8px 0 0">Proposition de n8n : ${esc(i.proposition)}</p>` : ''}</div>
+<div class="step" id="w-q"><h3><i>2</i>Ce que le Capitaine a compris</h3><p class="note" id="w-ai">Lecture du message…</p></div>
+<div class="step hide" id="w-chk"></div><div class="step hide" id="w-rep"></div>`;
+  w.scrollIntoView({behavior: 'smooth', block: 'start'});
+  let j = null;
+  if (i.statut !== 'Nouveau') j = {langue: i.langue, nom: i.nom, event: i.event, nb: i.nb, niveau: i.niveau, matos_perso: i.matos_perso, image_ok: i.image_ok};
+  else if (sample) {
+    try { j = parseJSON((await sample(cPromptLecture(S.RC, S.events, TODAY, i.message), quick)).text); }
+    catch (e) { $('w-ai').textContent = e && e.code === 'rate_limited' ? 'Trop de demandes d\'un coup : complète la fiche à la main ou réessaie.' : 'Je n\'ai pas pu lire ce message : complète la fiche à la main.'; }
+  } else $('w-ai').textContent = 'Lecture IA indisponible dans cette vue : complète la fiche à la main.';
+  if (!cur || cur.id !== id) return;
+  cur.q = cNormLecture(j, i, S.RC, S.events);
+  qForm(j && i.statut === 'Nouveau' ? 'Lu par l\'IA. Corrige si besoin : la décision se met à jour.' : null);
+}
+
+function qForm(head) {
+  const q = cur.q, RC = S.RC, yn = (id, v, lab) => `<div><label for="${id}">${lab}</label><select id="${id}"><option value=""${!v ? ' selected' : ''}>Pas précisé</option><option value="oui"${v === 'oui' ? ' selected' : ''}>Oui</option><option value="non"${v === 'non' ? ' selected' : ''}>Non</option></select></div>`;
+  $('w-q').innerHTML = `<h3><i>2</i>Ce que le Capitaine a compris</h3>${head ? `<p class="note" style="margin:6px 0">${esc(head)}</p>` : ''}${q.resume ? `<p style="margin:6px 0">${esc(q.resume)}</p>` : ''}
+<div class="grid2" style="margin-top:8px">
+<div><label for="q-ev">Event</label><select id="q-ev"><option value="">Pas identifié (à l'équipe)</option>${S.events.filter(e => e.date >= J(0)).map(e => `<option value="${esc(e.event)}"${e.event === q.event ? ' selected' : ''}>${esc(frD(e.date) + ' · ' + e.titre)}</option>`).join('')}</select></div>
+<div><label for="q-nom">Prénom</label><input id="q-nom" value="${esc(q.nom)}"></div>
+<div><label for="q-nb">Personnes</label><input id="q-nb" type="number" min="1" max="4" value="${q.nb}"></div>
+<div><label for="q-niv">Niveau</label><select id="q-niv"><option value="">Pas précisé</option>${RC.niveaux.map(n => `<option${n === q.niveau ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+${yn('q-mat', q.matos_perso, 'Vient avec son matos')}${yn('q-img', q.image_ok, 'D\'accord pour être filmé(e)')}
+<div><label for="q-lang">Langue de la réponse</label><select id="q-lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${k === q.langue ? ' selected' : ''}>${v}</option>`).join('')}${LANGS[q.langue] ? '' : `<option value="${esc(q.langue)}" selected>${esc(q.langue)}</option>`}</select></div>
+</div>${q.question ? `<p class="toast" style="margin:12px 0 0">Autre question : ${esc(q.question)}</p>` : ''}`;
+  const sync = () => { q.event = $('q-ev').value; q.nom = $('q-nom').value.trim(); q.nb = Math.max(1, Math.round(aNum($('q-nb').value) || 1)); q.niveau = $('q-niv').value; q.matos_perso = $('q-mat').value; q.image_ok = $('q-img').value; q.langue = $('q-lang').value; decide(); };
+  $('w-q').oninput = sync; $('w-q').onchange = sync;
+  decide();
+}
+
+function decide() {
+  const q = cur.q, e = ev(q.event), box = $('w-chk'); box.classList.remove('hide');
+  // L'inscription qu'on traite ne compte pas dans les places (elle est encore « Nouveau » ou on la revoit).
+  const others = S.inscs.filter(x => x !== cur.i), d = cDecider(q, e, {...ctx(), inscs: others}); cur.dec = d;
+  const L = [];
+  if (!e) L.push({c: 'n', t: 'Event non identifié : réponse d\'attente, l\'équipe reprend'});
+  else {
+    const t = cType(S.RC, e.type), P = d.places;
+    if (d.cas === 'ferme') L.push({c: 'n', t: 'Event passé ou annulé'});
+    else {
+      L.push(!q.niveau ? {c: 'w', t: `Niveau non précisé : il faut « ${t.niveau_min} » au minimum, on le demande`} : d.cas === 'niveau' ? {c: 'n', t: d.notes[0]} : {c: 'y', t: `Niveau « ${q.niveau} » : OK (minimum « ${t.niveau_min} »)`});
+      if (P && d.cas !== 'niveau') L.push(P.libres >= q.nb ? {c: 'y', t: `${P.libres} place(s) libre(s) sur ${e.places}`} : {c: 'w', t: `Complet (${P.pris}/${e.places}) : liste d'attente, rang ${P.attente.length + 1}`});
+      d.notes.filter(n => /école/.test(n)).forEach(n => L.push({c: /plus assez/.test(n) ? 'n' : 'y', t: n}));
+      if (q.matos_perso === 'oui') L.push({c: 'y', t: 'Vient avec son matos'});
+      L.push(q.image_ok === 'oui' ? {c: 'y', t: 'D\'accord pour apparaître dans les vidéos'} : q.image_ok === 'non' ? {c: 'w', t: 'Refuse d\'être filmé(e) : ses vidéos ne seront jamais publiées'} : {c: 'w', t: 'Accord vidéo inconnu : demandé dans la réponse, ses vidéos restent exclues d\'ici là'});
+    }
+  }
+  const lab = {inscrit: ['Inscrit', 's-OK'], attente: ['Liste d\'attente', 's-surv'], niveau: ['Réorienté vers un cours', 's-remp'], inconnu_niveau: ['À compléter', 's-surv'], ferme: ['Refusé', 's-remp'], inconnu: ['À l\'équipe', 's-info']}[d.cas];
+  box.innerHTML = `<h3><i>3</i>Décision : places, niveau, matos, image</h3><p style="margin:6px 0">Résultat : <span class="pill ${lab[1]}">${esc(lab[0])}${d.rang ? ' n°' + d.rang : ''}</span></p>${ckList(L)}`;
+  reply();
+}
+
+let replyTimer = null, replyGen = 0;
+function reply() {
+  const box = $('w-rep'); box.classList.remove('hide');
+  if (!box.querySelector('#rep')) box.innerHTML = `<h3><i>4</i>Réponse proposée</h3><p class="note" id="rep-state" style="margin:6px 0"></p><label for="rep">Message à envoyer</label><textarea id="rep" style="min-height:140px"></textarea>
+<div class="row" style="margin-top:12px"><button class="sail" id="rep-ok">Valider : enregistrer et répondre</button><button id="rep-redo">Réécrire</button><button id="rep-close">Fermer</button></div>`;
+  $('rep-close').onclick = () => { $('work').classList.add('hide'); cur = null; render(); };
+  $('rep-redo').onclick = () => write(true);
+  $('rep-ok').onclick = validate;
+  clearTimeout(replyTimer); replyTimer = setTimeout(() => write(false), 800);
+}
+const facts = () => cFaits(S.RC, cur.q, ev(cur.q.event), cur.dec);
+async function write(force) {
+  const F = facts(), gen = ++replyGen, ta = $('rep'); if (!ta) return;
+  if (!force && cur.i.reponse && !cur.usedPrep) { cur.usedPrep = true; ta.value = cur.i.reponse; $('rep-state').textContent = cur.i.statut === 'Nouveau' ? 'Réponse préparée par n8n. « Réécrire » en propose une nouvelle.' : 'Réponse déjà envoyée.'; return; }
+  if (!sample) { ta.value = cReponseType(F); $('rep-state').textContent = 'Rédaction IA indisponible ici : réponse type (français ou anglais).'; return; }
+  $('rep-state').textContent = 'Le Capitaine rédige la réponse…'; ta.value = '';
+  try {
+    const r = await sample(cPromptReponse(F, cur.i.message), {cache: false, onText: ({text}) => { if (gen === replyGen) ta.value = text; }});
+    if (gen === replyGen) { ta.value = r.text.trim(); $('rep-state').textContent = 'Rédigé à partir de la décision ci-dessus. Tu peux retoucher avant de valider.'; }
+  } catch (e) { if (gen === replyGen) { ta.value = cReponseType(F); $('rep-state').textContent = e && e.code === 'rate_limited' ? 'Trop de demandes : réponse type à la place.' : 'Rédaction IA impossible cette fois : réponse type à la place.'; } }
+}
+async function validate() {
+  const q = cur.q, i = cur.i, d = cur.dec, txt = $('rep').value.trim();
+  if (!txt) { $('rep').focus(); return; }
+  const st = {inscrit: 'Inscrit', attente: "Liste d'attente", niveau: 'Réorienté vers un cours', inconnu_niveau: 'À compléter', ferme: 'Refusé', inconnu: 'À l\'équipe'}[d.cas];
+  Object.assign(i, {event: q.event, nom: q.nom, langue: q.langue, nb: q.nb, niveau: q.niveau, matos_perso: q.matos_perso, image_ok: q.image_ok, statut: st, reponse: txt});
+  const a = {annonce: annId(), date: J(0), event: q.event, insc: i.insc, canal: i.canal, contact: i.contact, type: 'Réponse à l\'inscription', texte: txt, statut: 'Envoi simulé'};
+  S.ann.push(a); flash = i.insc;
+  const e = ev(q.event); if (e) majStatutEvent(e);
+  cur = null; $('work').classList.add('hide'); render();
+  const t = $('toast'); t.classList.remove('hide');
+  t.innerHTML = `${esc(i.nom || i.contact)} : <b>${esc(st)}</b>${d.rang ? ' (n°' + d.rang + ')' : ''}${e ? ` pour ${esc(e.titre)}` : ''}. Réponse envoyée par ${esc(i.canal)} <span class="note">(envoi simulé : ${i.canal === 'Email' ? 'Gmail' : 'Instagram'} pas encore branché)</span>.`;
+  if (src === 'sheet') { await sheetRow('Inscriptions', i); await sheetRow('Annonces', a); if (e) await sheetRow('Events', e); }
+  showTab('insc');
+}
+function majStatutEvent(e) { if (/Termin|Annul/.test(e.statut)) return; e.statut = cPlaces(e, S.inscs).libres ? 'Ouvert' : 'Complet'; }
+
+/* ---------- liste d'attente ---------- */
+async function desist(id) {
+  const i = S.inscs.find(x => x.insc === id); if (!i) return;
+  const e = ev(i.event), etait = i.statut; i.statut = 'Désisté'; flash = id;
+  const touched = [i], msgs = [];
+  let promu = null;
+  if (e && etait !== "Liste d'attente") {
+    const P = cPlaces(e, S.inscs);
+    promu = P.attente.find(x => (aNum(x.nb) || 1) <= P.libres) || null;
+    if (promu) { promu.statut = 'Place proposée'; touched.push(promu); const a = {annonce: annId(), date: J(0), event: e.event, insc: promu.insc, canal: promu.canal, contact: promu.contact, type: 'Place libérée', texte: cMessage('place', S.RC, e, promu), statut: 'Envoi simulé'}; S.ann.push(a); msgs.push(a); }
+    majStatutEvent(e);
+  }
+  render();
+  const t = $('toast'); t.classList.remove('hide');
+  t.innerHTML = `${esc(i.nom)} : ${etait === 'Place proposée' ? 'pas de réponse, place retirée' : 'désisté(e)'}.` + (promu ? ` Place proposée à <b>${esc(promu.nom)}</b> (premier de la liste d'attente) : « ${esc(msgs[0].texte)} » <span class="note">(envoi simulé)</span>` : e && etait !== "Liste d'attente" ? ' Personne en liste d\'attente : la place est de nouveau ouverte.' : '');
+  if (src === 'sheet') { for (const x of touched) await sheetRow('Inscriptions', x); for (const a of msgs) await sheetRow('Annonces', a); if (e) await sheetRow('Events', e); }
+}
+async function confirmPlace(id) {
+  const i = S.inscs.find(x => x.insc === id); if (!i) return;
+  i.statut = 'Inscrit'; flash = id; const e = ev(i.event); if (e) majStatutEvent(e); render();
+  const t = $('toast'); t.classList.remove('hide'); t.innerHTML = `${esc(i.nom)} a confirmé : inscrit(e) pour ${esc(e ? e.titre : i.event)}.`;
+  if (src === 'sheet') { await sheetRow('Inscriptions', i); if (e) await sheetRow('Events', e); }
+}
+
+/* ---------- go / no-go ---------- */
+function openDecide(id) {
+  const e = ev(id); if (!e) return; showTab('events'); flash = id; renderEvents();
+  const s = cEtat(e, ctx()), P = cPlaces(e, S.inscs), box = $('ev-work');
+  const choix = [['Go', `Go : prévenir les ${P.inscrits.length} inscrit(s)`, s.reco !== 'No-go']];
+  if (s.report) choix.push(['Report', `No-go : reporter au ${aFrLong(s.report.date)}, ${s.report.label}`, s.reco === 'No-go']);
+  choix.push(['Annulé', 'No-go : annuler et rembourser', s.reco === 'No-go' && !s.report]);
+  box.innerHTML = `<div class="panel" style="margin-top:16px;box-shadow:none;border:1.5px solid var(--line)"><h3>Go / no-go · ${esc(e.titre)}, ${esc(aFrLong(e.date))}</h3>
+<p style="margin:8px 0">Conseil du Capitaine : <span class="pill ${stPill(s.reco)}">${esc(s.reco)}</span> <span class="why">Tu connais le spot : c'est toi qui tranches.</span></p>${ckList(s.checks)}
+${choix.map(([k, l, def], n) => `<label class="opt" style="font-weight:400;color:var(--ink);font-size:15px;margin-bottom:0"><input type="radio" name="dec" value="${k}"${def && !choix.slice(0, n).some(c => c[2]) ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}
+<p class="why" id="d-prev" style="margin-top:12px"></p><div id="d-msgs"></div>
+<div class="row" style="margin-top:12px"><button class="sail" id="d-ok">Envoyer aux inscrits</button><button id="d-x">Fermer</button></div></div>`;
+  const msgs = () => { const k = (box.querySelector('input[name=dec]:checked') || {}).value || 'Go';
+    return P.inscrits.map(i => ({i, k, texte: k === 'Go' ? cMessage('go', S.RC, e, i, {vent: s.vent ? `${s.vent.nds} nds ${s.vent.dir}` : '?'}) : cMessage(k === 'Report' ? 'report' : 'annule', S.RC, e, i, {raison: cRaisonCode(s), report: s.report})})); };
+  const prev = () => { const M = msgs(); $('d-prev').textContent = `${M.length} message(s), chacun dans la langue du rider (modèles fixes, sans IA).`; $('d-msgs').innerHTML = M.slice(0, 3).map(m => `<p class="bubble out" style="margin:6px 0"><b>${esc(m.i.nom)}</b> (${esc(LANGS[m.i.langue] || m.i.langue)}) · ${esc(m.texte)}</p>`).join('') + (M.length > 3 ? `<p class="why">+ ${M.length - 3} autre(s)</p>` : ''); };
+  box.querySelectorAll('input[name=dec]').forEach(r => r.onchange = prev); prev();
+  $('d-x').onclick = () => { box.innerHTML = ''; };
+  $('d-ok').onclick = async () => {
+    const M = msgs(), k = M[0] ? M[0].k : ((box.querySelector('input[name=dec]:checked') || {}).value || 'Go'), avant = aFrLong(e.date);
+    const A = M.map(m => ({date: J(0), event: e.event, insc: m.i.insc, canal: m.i.canal, contact: m.i.contact, type: k === 'Go' ? 'Go de la veille' : k === 'Report' ? 'No-go : report' : 'No-go : annulation', texte: m.texte, statut: 'Envoi simulé'}));
+    A.forEach(a => { a.annonce = annId(); S.ann.push(a); });
+    if (k === 'Go') { e.decision = 'Go'; }
+    else if (k === 'Report') { e.report = `reporté du ${avant}`; e.date = s.report.date; e.creneau = s.report.creneau; e.horaire = s.report.label; e.decision = ''; majStatutEvent(e); }
+    else { e.decision = 'No-go'; e.statut = 'Annulé'; }
+    box.innerHTML = `<p class="toast">${k === 'Go' ? 'Go envoyé' : k === 'Report' ? `Reporté au ${esc(aFrLong(e.date))}, ${esc(e.horaire)}` : 'Event annulé, remboursement annoncé'} : ${A.length} message(s) <span class="note">(envoi simulé)</span>. Ils sont dans « Messages envoyés ».</p>`;
+    render();
+    if (src === 'sheet') { await sheetRow('Events', e); for (const a of A) await sheetRow('Annonces', a); }
+  };
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+/* ---------- relance ---------- */
+async function openRelance(id) {
+  const e = ev(id); if (!e) return; showTab('events'); flash = id; renderEvents();
+  const r = cARelancer(e, ctx()) || {libres: cPlaces(e, S.inscs).libres, pct: 0, jours: 0}, C = cCibles(e, ctx()), box = $('ev-work');
+  box.innerHTML = `<div class="panel" style="margin-top:16px;box-shadow:none;border:1.5px solid var(--line)"><h3>Relance · ${esc(e.titre)}, ${esc(aFrLong(e.date))}</h3>
+<p class="why">${r.pct} % rempli, ${r.libres} places libres. Deux leviers : une story d'annonce et un message aux riders qui ont le niveau.</p>
+<label for="rl-story" style="margin-top:10px">Texte de la story (lien d'inscription en sticker)</label><textarea id="rl-story" style="min-height:90px"></textarea><p class="note" id="rl-state"></p>
+<h3 style="margin-top:14px">Riders à prévenir (${C.length})</h3>
+${C.length ? C.map((c, n) => `<label class="opt" style="font-weight:400;color:var(--ink);font-size:15px;margin-bottom:0"><input type="checkbox" data-cible="${n}" checked><span><b>${esc(c.nom)}</b> · ${esc(c.contact)} <span class="why">${esc(c.pourquoi)}</span><div class="why">${esc(cMessage('relance', S.RC, e, c, {libres: r.libres}))}</div></span></label>`).join('') : '<p>Personne au bon niveau dans l\'historique.</p>'}
+<div class="row" style="margin-top:12px"><button class="sail" id="rl-ok">Programmer la story et envoyer</button><button id="rl-x">Fermer</button></div></div>`;
+  $('rl-x').onclick = () => { box.innerHTML = ''; };
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+  const type = `${e.titre} 🌅\nPlus que ${r.libres} places, ${aFrLong(e.date)}\n${r.libres} spots left, join us!`;
+  if (sample) { $('rl-state').textContent = 'Le Capitaine écrit la story…'; try { $('rl-story').value = (await sample(cPromptRelance(S.RC, e, r), {cache: false})).text.trim(); $('rl-state').textContent = 'Écrit par l\'IA à partir des faits de l\'event. Tu peux retoucher.'; } catch { $('rl-story').value = type; $('rl-state').textContent = 'Rédaction IA impossible : texte type.'; } }
+  else { $('rl-story').value = type; $('rl-state').textContent = 'Rédaction IA indisponible ici : texte type.'; }
+  $('rl-ok').onclick = async () => {
+    const pubs = cCreneauxPub(S.RC, TODAY), n = S.pubs.length + 1;
+    const p = {pub: 'P-' + pad(n), date: pubs.story.date, heure: pubs.story.heure, format: 'Story annonce', event: e.event, clips: 'Visuel de l\'event + sticker lien d\'inscription', textes: $('rl-story').value.trim(), legende: '', hashtags: '', statut: 'Programmée (simulé)'};
+    S.pubs.push(p); flash = e.event;
+    const A = C.filter((c, k) => (box.querySelector(`[data-cible="${k}"]`) || {}).checked).map(c => ({date: J(0), event: e.event, insc: '', canal: c.canal, contact: c.contact, type: 'Relance', texte: cMessage('relance', S.RC, e, c, {libres: r.libres}), statut: 'Envoi simulé'}));
+    A.forEach(a => { a.annonce = annId(); S.ann.push(a); });
+    box.innerHTML = `<p class="toast">Story programmée ${esc(frD(p.date))} à ${esc(p.heure)} et ${A.length} message(s) envoyés <span class="note">(simulé : Instagram pas encore branché)</span>.</p>`;
+    render();
+    if (src === 'sheet') { await sheetRow('Publications', p); for (const a of A) await sheetRow('Annonces', a); }
+  };
+}
+
+/* ---------- Instagram : story et reel ---------- */
+const mmss = s => `0:${pad(Math.round(s))}`;
+async function openInsta(id) {
+  const e = ev(id); if (!e) return; showTab('insta');
+  const sel = cSelection(S.medias, e, S.inscs, S.RC), venue = S.ann.find(a => a.event === e.event && /Go/.test(a.type));
+  const vent = venue && venue.texte.match(/(\d+) nds ([A-Z]+)/), F = cFaitsInsta(S.RC, e, sel, vent ? {vent: {nds: +vent[1], dir: vent[2]}} : null);
+  const pubs = cCreneauxPub(S.RC, TODAY), box = $('insta-work');
+  ig = {insta: e.event, sel, F, pubs};
+  box.innerHTML = `<div class="panel" style="margin-top:16px;box-shadow:none;border:1.5px solid var(--line)"><h3>Plan Instagram · ${esc(e.titre)}</h3>
+<p class="why">${sel.story.length} vidéo(s) gardée(s)${sel.exclus.length ? `, ${sel.exclus.length} écartée(s) : ${esc(sel.exclus.map(x => x.media + ' (' + x.pourquoi + ')').join(' ; '))}` : ''}.</p>
+<div class="step"><h3><i>1</i>Story · ${esc(frD(pubs.story.date))} à ${esc(pubs.story.heure)}</h3><p class="note" id="ig-state" style="margin:6px 0">Le Capitaine écrit les textes…</p>
+<ol class="seq">${sel.story.map((m, k) => `<li><i>${k + 1}</i><span><b>${esc(m.media)}</b> · ${esc(m.description)}<div class="why">garder ${mmss(0)}–${mmss(m.garder)}${aNum(m.duree_s) > m.garder ? ` sur ${m.duree_s} s` : ''}</div></span><input data-st="${esc(m.media)}" placeholder="Texte à l'écran" aria-label="Texte du clip ${esc(m.media)}"></li>`).join('')}</ol></div>
+<div class="step"><h3><i>2</i>Reel · ${esc(frD(pubs.reel.date))} à ${esc(pubs.reel.heure)}</h3><p class="why">${esc(sel.reel.map(m => `${m.media} (${m.garder} s)`).join(' → '))} · ${sel.reel.reduce((s, m) => s + m.garder, 0)} s en tout</p>
+<label for="ig-leg">Légende</label><textarea id="ig-leg" style="min-height:120px"></textarea><p class="why">${esc(cHashtags(S.RC, e))}</p></div>
+<div class="row" style="margin-top:12px"><button class="sail" id="ig-ok">Valider et programmer</button><button id="ig-redo">Réécrire</button><button id="ig-x">Fermer</button></div></div>`;
+  $('ig-x').onclick = () => { box.innerHTML = ''; ig = null; };
+  $('ig-redo').onclick = () => igWrite();
+  $('ig-ok').onclick = igValidate;
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+  igWrite();
+}
+async function igWrite() {
+  const F = ig.F, put = o => { o.story.forEach(s => { const el = document.querySelector(`[data-st="${s.media}"]`); if (el) el.value = s.texte; }); $('ig-leg').value = o.legende; };
+  if (!sample) { put(cInstaType(F)); $('ig-state').textContent = 'Rédaction IA indisponible ici : textes types.'; return; }
+  $('ig-state').textContent = 'Le Capitaine écrit les textes…';
+  try { const o = cNormInsta(parseJSON((await sample(cPromptInsta(F), {cache: false})).text), F); if (!o.legende) throw 0; put(o); $('ig-state').textContent = 'Textes écrits par l\'IA, uniquement avec les prénoms autorisés. Tu peux retoucher.'; }
+  catch { put(cInstaType(F)); $('ig-state').textContent = 'Rédaction IA impossible cette fois : textes types.'; }
+}
+async function igValidate() {
+  const {insta, sel, pubs} = ig, e = ev(insta), n = S.pubs.length;
+  const textes = sel.story.map(m => `${m.media} : ${(document.querySelector(`[data-st="${m.media}"]`) || {}).value || ''}`).join(' | ');
+  const P = [
+    {pub: 'P-' + pad(n + 1), date: pubs.story.date, heure: pubs.story.heure, format: 'Story', event: insta, clips: sel.story.map(m => `${m.media} ${mmss(0)}–${mmss(m.garder)}`).join(' → '), textes, legende: '', hashtags: '', statut: 'Programmée (simulé)'},
+    {pub: 'P-' + pad(n + 2), date: pubs.reel.date, heure: pubs.reel.heure, format: 'Reel', event: insta, clips: sel.reel.map(m => `${m.media} ${m.garder} s`).join(' → '), textes: '', legende: $('ig-leg').value.trim(), hashtags: cHashtags(S.RC, e), statut: 'Programmée (simulé)'},
+  ];
+  S.pubs.push(...P); flash = P[1].pub; ig = null;
+  $('insta-work').innerHTML = `<p class="toast">Story programmée ${esc(frD(P[0].date))} à ${esc(P[0].heure)}, reel ${esc(frD(P[1].date))} à ${esc(P[1].heure)} <span class="note">(simulé : Instagram pas encore branché)</span>. Le plan de montage est dans le tableau ci-dessous.</p>`;
+  render();
+  if (src === 'sheet') for (const p of P) await sheetRow('Publications', p);
+}
+async function pubOk(id) {
+  const p = S.pubs.find(x => x.pub === id); if (!p) return;
+  p.statut = 'Programmée (simulé)'; flash = id; showTab('insta'); render();
+  if (src === 'sheet') await sheetRow('Publications', p);
+}
+async function addClip(evId) {
+  const v = k => (document.querySelector(`[data-nv="${k}"][data-ev="${evId}"]`) || {}).value || '';
+  if (!v('description').trim()) return;
+  const n = Math.max(0, ...S.medias.map(m => parseInt(String(m.media).replace(/\D/g, '')) || 0)) + 1;
+  const m = {media: 'V-' + pad(n), date: ev(evId).date, event: evId, fichier: `clip_${pad(n)}.mp4`, duree_s: aNum(v('duree_s')) || 10, personnes: v('personnes').trim() || 'non reconnaissable', moment: 'action', description: v('description').trim(), coup_de_coeur: 'non'};
+  S.medias.push(m); render();
+  if (src === 'sheet') await sheetRow('Médias', m);
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const D = b.dataset;
+  if (D.open) openDemande(D.open);
+  else if (D.decide) openDecide(D.decide);
+  else if (D.relance) openRelance(D.relance);
+  else if (D.insta) openInsta(D.insta);
+  else if (D.desist) desist(D.desist);
+  else if (D.confirm) confirmPlace(D.confirm);
+  else if (D.addclip) addClip(D.addclip);
+  else if (D.pubok) pubOk(D.pubok);
+  else if (D.list) { showTab('insc'); $('f-ev').value = D.list; renderInsc(); }
+});
+$('f-ev').addEventListener('change', renderInsc);
+$('t-send').onclick = async () => {
+  const m = $('t-msg').value.trim(); if (!m) { $('t-msg').focus(); return; }
+  const n = Math.max(100, ...S.inscs.map(i => parseInt(String(i.insc).replace(/\D/g, '')) || 0)) + 1;
+  const i = {insc: 'I-' + n, recu: stamp(), event: '', canal: $('t-canal').value, contact: $('t-contact').value.trim() || 'anonyme', nom: '', langue: '', nb: 1, niveau: '', matos_perso: '', image_ok: '', statut: 'Nouveau', message: m, reponse: '', proposition: ''};
+  S.inscs.push(i); $('t-msg').value = '';
+  if (src === 'sheet') await sheetRow('Inscriptions', i);
+  openDemande(i.insc);
+};
+
+/* ---------- onglets ---------- */
+const showTab = v => {
+  document.querySelectorAll('.tabs [data-v]').forEach(x => x.setAttribute('aria-selected', x.dataset.v === v));
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('hide', el.id !== 'v-' + v));
+};
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) showTab(b.dataset.v); });
+
+/* ---------- Google Sheets (connecteur Google Sheets de la personne qui ouvre la page) ---------- */
+const GS = 'Google Sheets', SHEETS = /*__SHEETS__*/null;
+const COLS = {
+  'Events': ['event', 'date', 'creneau', 'horaire', 'type', 'titre', 'places', 'prix', 'rdv', 'statut', 'decision', 'report', 'conseil'],
+  'Inscriptions': ['insc', 'recu', 'event', 'canal', 'contact', 'nom', 'langue', 'nb', 'niveau', 'matos_perso', 'image_ok', 'statut', 'message', 'reponse', 'proposition'],
+  'Annonces': ['annonce', 'date', 'event', 'insc', 'canal', 'contact', 'type', 'texte', 'statut'],
+  'Médias': ['media', 'date', 'event', 'fichier', 'duree_s', 'personnes', 'moment', 'description', 'coup_de_coeur'],
+  'Publications': ['pub', 'date', 'heure', 'format', 'event', 'clips', 'textes', 'legende', 'hashtags', 'statut'],
+};
+const KEY = {'Events': 'events', 'Inscriptions': 'inscs', 'Annonces': 'ann', 'Médias': 'medias', 'Publications': 'pubs'};
+const ids = {events: SHEETS.events || '', reservations: SHEETS.reservations, matos: SHEETS.matos};
+try { for (const k of Object.keys(ids)) ids[k] = localStorage.getItem('mk-sheet-' + k) || ids[k]; } catch {}
+$('sheet-e').value = ids.events; $('sheet-r').value = ids.reservations; $('sheet-m').value = ids.matos;
+function setSrc(v) { src = v; $('src').textContent = v === 'sheet' ? 'Google Sheets' : 'Données de démo'; $('fict').classList.toggle('hide', v === 'sheet'); $('sheet-refresh').classList.toggle('hide', v !== 'sheet'); }
+function gsErr(e) {
+  const c = e && e.code;
+  if (c === 'needs_reauth') return 'Ta connexion Google Sheets a expiré : reconnecte-la dans claude.ai, Réglages → Connecteurs.';
+  if (c === 'server_not_connected' || c === 'selection_required') return 'Ajoute (ou choisis) le connecteur Google Sheets dans claude.ai, Réglages → Connecteurs.';
+  if (c === 'not_in_manifest' || c === 'approval_required' || c === 'blocked_by_policy') return 'Cette page n\'a pas l\'autorisation d\'utiliser Google Sheets. Recharge la page et accepte la demande.';
+  if (c === 'tool_error') return 'Google Sheets a refusé : ' + String(e.message || '').slice(0, 160);
+  return 'Google Sheets ne répond pas pour l\'instant. Réessaie dans un moment.';
+}
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z_]/g, '');
+const qt = tab => /[^A-Za-z]/.test(tab) ? `'${tab}'` : tab;
+const col = n => String.fromCharCode(64 + n);
+const gsGet = async (base, range) => { const r = await mcp.callTool(GS, 'get_values', {spreadsheetId: ids[base], range}, {cache: false}); const p = r.payload || {}; return p.values || (p.content && p.content.values) || []; };
+const rowsToObjs = v => { const h = (v[0] || []).map(norm); return v.slice(1).map((r, i) => { const o = {_row: i + 2}; h.forEach((k, j) => { o[k] = r[j] ?? ''; }); return o; }); };
+const toIso = v => { const d = aDate(v); return d ? aIso(d) : String(v || '').slice(0, 10); };
+const next = {};
+function note(msg) { const t = $('toast'); t.classList.remove('hide'); const p = document.createElement('div'); p.className = 'note'; p.style.marginTop = '6px'; p.textContent = msg; t.appendChild(p); }
+// Écrit une ligne entière : à sa place si on la connaît (_row), sinon à la suite.
+async function sheetRow(tab, obj) {
+  const cols = COLS[tab];
+  if (!obj._row) obj._row = next[tab] = (next[tab] || 2);
+  if (obj._row >= (next[tab] || 2)) next[tab] = obj._row + 1;
+  const vals = cols.map(c => (['date', 'recu'].includes(c) && obj[c] ? "'" + obj[c] : obj[c] ?? ''));
+  try { await mcp.callTool(GS, 'update_values', {spreadsheetId: ids.events, range: `${qt(tab)}!A${obj._row}:${col(cols.length)}${obj._row}`, values: [vals]}, {cache: false}); note(`${tab} : écrit dans la Google Sheet.`); }
+  catch (e) { note('Pas enregistré dans la Google Sheet. ' + gsErr(e) + ' Clique sur « Recharger » pour revoir l\'état réel de la feuille.'); }
+}
+async function loadSheet() {
+  const clean = el => el.value.trim().replace(/^.*\/d\/([^/]+).*$/, '$1');
+  for (const [k, el] of [['events', $('sheet-e')], ['reservations', $('sheet-r')], ['matos', $('sheet-m')]]) { if (!clean(el)) { el.focus(); return; } ids[k] = clean(el); }
+  try { for (const k of Object.keys(ids)) localStorage.setItem('mk-sheet-' + k, ids[k]); } catch {}
+  $('sheet-load').disabled = true; $('sheet-state').textContent = 'Lecture des Google Sheets…';
+  try {
+    const N = {...S};
+    N.parc = rowsToObjs(await gsGet('matos', 'Parc!A:E')).filter(x => x.id).map(x => ({id: String(x.id).trim(), categorie: String(x.categorie).trim(), designation: String(x.designation).trim()}));
+    N.degats = rowsToObjs(await gsGet('matos', "'Dégâts'!A:H")).filter(x => x.id).map(x => ({id: String(x.id).trim(), statut: x.statut || 'Réparé', immobilise: x.immobilise}));
+    N.vent = rowsToObjs(await gsGet('reservations', 'Vent!A:F')).filter(x => x.date).map(v => ({date: toIso(v.date), matin: aNum(v.matin), midi: aNum(v.midi), aprem: aNum(v.aprem), dir: String(v.dir || '').trim()}));
+    N.resas = rowsToObjs(await gsGet('reservations', "'Réservations'!A:P")).filter(x => x.resa).map(r => ({...r, date: toIso(r.date)}));
+    for (const [tab, cols] of Object.entries(COLS)) {
+      const v = await gsGet('events', `${qt(tab)}!A:${col(cols.length)}`);
+      next[tab] = Math.max(2, v.length + 1);
+      N[KEY[tab]] = rowsToObjs(v).filter(o => o[cols[0]]).map(o => { const r = {_row: o._row}; cols.forEach(c => { r[c] = String(o[c] ?? '').trim(); }); if ('date' in r) r.date = toIso(r.date); return r; });
+    }
+    if (!N.events.length) throw {code: 'tool_error', message: 'onglet Events vide ou introuvable'};
+    S = N; cur = null; flash = null; $('work').classList.add('hide'); $('ev-work').innerHTML = ''; $('insta-work').innerHTML = ''; setSrc('sheet'); render();
+    $('sheet-state').textContent = `Chargé : ${S.events.length} events, ${S.inscs.length} inscriptions, ${S.medias.length} vidéos, ${S.vent.length} jours de vent. Ce que tu fais ici est écrit dans la feuille Events.`;
+  } catch (e) { $('sheet-state').textContent = gsErr(e); }
+  finally { $('sheet-load').disabled = false; }
+}
+$('sheet-load').addEventListener('click', loadSheet);
+$('sheet-refresh').addEventListener('click', loadSheet);
+
+/* ---------- Excel ---------- */
+$('dl-e').addEventListener('click', async () => {
+  if (!window.XLSX) { $('xls-state').textContent = 'La bibliothèque Excel charge encore, réessaie dans une seconde.'; return; }
+  if (!downloads) { $('xls-state').textContent = 'Le téléchargement n\'est pas disponible dans cette vue.'; return; }
+  const wb = XLSX.utils.book_new();
+  for (const [tab, cols] of Object.entries(COLS)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cols, ...S[KEY[tab]].map(r => cols.map(c => r[c] ?? ''))]), tab);
+  try { await downloads.save({filename: 'maximum-kite-events.xlsx', data: new Blob([XLSX.write(wb, {bookType: 'xlsx', type: 'array'})])}); $('xls-state').textContent = 'Fichier téléchargé.'; }
+  catch (e) { $('xls-state').textContent = e && e.code === 'declined' ? 'Téléchargement annulé.' : 'Le téléchargement n\'a pas abouti.'; }
+});
+
+$('reset').addEventListener('click', () => { S = fromDemo(); cur = null; flash = null; setSrc('demo'); ['work', 'toast'].forEach(x => $(x).classList.add('hide')); $('ev-work').innerHTML = ''; $('insta-work').innerHTML = ''; render(); });
+
+render();
+const hide = () => { $('dl-e').classList.add('hide'); };
+const noSheets = () => { $('sheet-box').classList.add('hide'); $('sheet-state').textContent = 'Le connecteur Google Sheets n\'est pas disponible dans cette vue : la page tourne sur les données de démo.'; };
+const boot = tries => {
+  if (window.claude && claude.use) {
+    claude.use('sample').then(s => { sample = s; }, () => {});
+    claude.use('mcp').then(m => { mcp = m; if (!m) noSheets(); }, noSheets);
+    claude.use('downloads').then(d => { downloads = d; if (!d) hide(); }, hide);
+  } else if (tries > 0) setTimeout(() => boot(tries - 1), 500);
+  else { hide(); noSheets(); }
+};
+boot(6);
+}
+</script>
+</body>
+</html>

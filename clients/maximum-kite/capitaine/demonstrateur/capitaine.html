@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Capitaine — démo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: le capitaine du bateau de sécu : il prépare la décision, il ne la prend pas ; chaque recommandation dit pourquoi
+   IDEA: même système que le Gréeur et l'Accueil (même école, mêmes fichiers) : lagon, jaune voile, corail alerte
+   PICTURE: un event se remplit, la météo tranche la veille, les vidéos de la session deviennent une story et un reel
+   LAYOUT: bandeau lagon avec les messages + À traiter, puis onglets de travail */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f6f6,#0b1d21);--card:light-dark(#ffffff,#122a30);--ink:light-dark(#0d2429,#e6f0f0);
+--soft:light-dark(#4b6267,#9fb7ba);--line:light-dark(#d5e2e3,#24434a);
+--lagon:#0c4a55;--lagon2:light-dark(#0f6170,#5cc2cf);--sail:#f5c518;--coral:light-dark(#d9402a,#ff7a63);
+--ok:light-dark(#1f7a4d,#5fd39a);--warn:light-dark(#9a6a00,#f5c518)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:750;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,48px);font-stretch:85%}h2{font-size:clamp(24px,3vw,32px);font-stretch:90%}h3{font-size:18px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--lagon);color:#eef7f7}
+.top .lead{color:#bfe0e3;max-width:64ch;margin:10px 0 0}
+.note{font-size:13px;color:var(--soft)}.top .note{color:#9fcfd4}.top .panel .note{color:var(--soft)}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;margin-top:28px;align-items:start}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;box-shadow:0 18px 40px -28px rgba(0,0,0,.6)}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+textarea{min-height:80px;resize:vertical}
+:focus-visible{outline:3px solid var(--sail);outline-offset:2px}
+button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--lagon2);background:transparent;color:var(--lagon2);cursor:pointer}
+button.main{background:var(--lagon);border-color:var(--lagon);color:#fff}
+button.sail{background:var(--sail);border-color:var(--sail);color:#1b1500}
+button.sm{min-height:36px;padding:0 12px;font-size:13px}
+button:disabled{opacity:.5;cursor:wait}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+label{font-size:13px;font-weight:600;color:var(--soft);display:block;margin-bottom:4px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.stat{border-radius:14px;padding:12px 14px;background:var(--bg)}
+.stat b{display:block;font-size:34px;font-stretch:80%;line-height:1}
+.stat span{font-size:13px;color:var(--soft)}
+.todo{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.todo li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:10px 12px;font-size:15px}
+.todo .why{display:block}
+.inbox{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.inbox li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:10px 12px;border:1.5px solid transparent}
+.inbox li.sel{border-color:var(--sail)}
+.inbox .ex{display:block;font-size:14px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bubble{background:light-dark(#e7f3ef,#183a35);border-radius:14px 14px 14px 4px;padding:12px 14px;font-size:15px;white-space:pre-line}
+.bubble.out{background:light-dark(#fff6d6,#3a3110);border-radius:14px 14px 4px 14px}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.s-OK{background:light-dark(#dcf2e6,#173b2a);color:var(--ok)}
+.s-surv{background:light-dark(#fdf1c7,#3a3110);color:var(--warn)}
+.s-remp{background:light-dark(#fde0da,#40201a);color:var(--coral)}
+.s-immo{background:var(--coral);color:#fff}
+.s-info{background:light-dark(#dbeef1,#173840);color:var(--lagon2)}
+.step{border-top:1.5px solid var(--line);margin-top:16px;padding-top:14px}
+.step h3{display:flex;gap:8px;align-items:center}
+.step h3 i{font-style:normal;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--lagon);color:#fff;font-size:13px}
+.checks{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.checks li{display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:6px}
+.checks .y{color:var(--ok);font-weight:800}.checks .n{color:var(--coral);font-weight:800}.checks .w{color:var(--warn);font-weight:800}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:8px;border:1.5px solid transparent;font-size:15px}
+.opt:has(input:checked){border-color:var(--sail)}
+.opt input{width:20px;height:20px;margin-top:2px}
+.part{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-top:6px;align-items:end}
+nav.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;border-bottom:1.5px solid var(--line)}
+nav.tabs button{flex:none;border:0;border-radius:10px 10px 0 0;color:var(--soft)}
+nav.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 -3px 0 var(--sail)}
+.view{background:var(--card);border-radius:0 0 18px 18px;padding:22px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--soft);font-weight:600;padding:8px;border-bottom:1.5px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.flash td{animation:fl 2.4s ease-out}
+@keyframes fl{from{background-color:rgba(245,197,24,.45)}to{background-color:rgba(245,197,24,0)}}
+@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}}
+.why{font-size:13px;color:var(--soft)}
+.plan{display:grid;grid-template-columns:7.5em repeat(3,minmax(0,1fr));gap:8px}
+.plan .h{font-size:13px;font-weight:600;color:var(--soft);padding:4px}
+.plan .c{background:var(--bg);border-radius:12px;padding:10px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.plan .c .r{background:var(--card);border-radius:8px;padding:6px 8px}
+@media(max-width:700px){.plan{grid-template-columns:minmax(0,1fr)}.plan .h.col{display:none}.plan .c::before{content:attr(data-l);font-size:12px;font-weight:700;color:var(--soft)}}
+.toast{margin-top:12px;padding:12px 14px;border-radius:12px;background:light-dark(#fff6d6,#3a3110);font-size:15px}
+.hide{display:none!important}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}.part{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.fill{height:10px;border-radius:999px;background:var(--bg);overflow:hidden;margin:8px 0 4px}
+.fill i{display:block;height:100%;background:var(--lagon2);border-radius:999px}
+.fill.full i{background:var(--ok)}
+.evs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.evs{grid-template-columns:minmax(0,1fr)}}
+.ev{background:var(--bg);border-radius:16px;padding:16px;border:1.5px solid transparent}
+.ev.sel{border-color:var(--sail)}
+.ev .meta{font-size:14px;color:var(--soft)}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
+.clip{background:var(--bg);border-radius:12px;overflow:hidden;font-size:13px;border:1.5px solid transparent}
+.clip.no{opacity:.55}
+.clip .th{aspect-ratio:9/12;display:grid;place-items:center;background:linear-gradient(160deg,#0f6170,#0c4a55 55%,#f5c518 160%);color:#fff;position:relative}
+.clip .th b{font-size:30px;opacity:.85}
+.clip .th span{position:absolute;right:8px;bottom:6px;font-size:12px;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:6px}
+.clip .th em{position:absolute;left:8px;top:6px;font-style:normal;font-size:12px;background:rgba(0,0,0,.45);padding:1px 6px;border-radius:6px}
+.clip .bd{padding:8px 10px}
+.seq{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:8px}
+.seq li{display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,1.2fr);gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px 10px;font-size:14px}
+.seq li i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--lagon);color:#fff;font-weight:700}
+@media(max-width:600px){.seq li{grid-template-columns:2.2em minmax(0,1fr)}.seq li input{grid-column:1/-1}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<div class="row" style="justify-content:space-between">
+<div class="row" style="gap:14px">
+<svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" fill="none" stroke="#f5c518" stroke-width="4"/><circle cx="24" cy="24" r="5" fill="#f5c518"/><path d="M24 3v10M24 35v10M3 24h10M35 24h10M9 9l7 7M32 32l7 7M39 9l-7 7M16 32l-7 7" stroke="#f5c518" stroke-width="3.5" stroke-linecap="round"/></svg>
+<div><h1>Le Capitaine</h1><div class="note">Agent events &amp; Instagram · Maximum Kite · démo VA Gwada</div></div>
+</div>
+<button id="reset" style="border-color:#9fcfd4;color:#eef7f7">Revenir aux données de démo</button>
+</div>
+<p class="lead">Le Capitaine remplit les events (downwinds, clinics, sessions) : il inscrit selon le niveau et les places, tient la liste d'attente et relance quand ça ne se remplit pas. La veille, il prépare le go / no-go avec le vent, les moniteurs et le matos, mais c'est toi qui décides. Après la session, il choisit les vidéos publiables et prépare la story et le reel.</p>
+
+<div class="hero">
+<section class="panel" aria-labelledby="t-in">
+<div class="row" style="justify-content:space-between"><h2 id="t-in">Demandes d'inscription</h2><span class="pill s-info">Instagram + email (simulés)</span></div>
+<ul class="inbox" id="inbox"></ul>
+<details style="margin-top:12px"><summary class="why" style="cursor:pointer">Écrire un message test, comme un rider</summary>
+<div class="grid2" style="margin-top:10px"><div><label for="t-canal">Canal</label><select id="t-canal"><option>Instagram</option><option>Email</option></select></div><div><label for="t-contact">Expéditeur</label><input id="t-contact" value="@rider.test"></div></div>
+<label for="t-msg" style="margin-top:10px">Message (n'importe quelle langue)</label>
+<textarea id="t-msg" placeholder="Ex. Salut, je ride seul depuis 3 ans, je peux venir à la session coucher de soleil avec mon matos ?"></textarea>
+<div class="row" style="margin-top:10px"><button class="main" id="t-send">Recevoir ce message</button></div>
+</details>
+<div id="work" class="hide"></div>
+<div id="toast" class="toast hide" role="status"></div>
+</section>
+
+<section class="panel" aria-labelledby="t-todo">
+<div class="row" style="justify-content:space-between"><h2 id="t-todo">À traiter</h2><span class="pill s-OK" id="src">Données de démo</span></div>
+<div class="stats" id="stats"></div>
+<ul class="todo" id="todo"></ul>
+</section>
+</div>
+<p class="note" style="margin-top:16px" id="fict">Données fictives : riders, events, tarifs, vent et vidéos sont inventés. Le vent et les cours viennent de la démo de l'Accueil, le matos de celle du Gréeur. Aucun message ne part et rien n'est publié : Instagram sera branché une fois le projet lancé.</p>
+</div>
+</header>
+
+<main class="band">
+<div class="wrap">
+<nav class="tabs" role="tablist" aria-label="Vues">
+<button role="tab" data-v="events" aria-selected="true">Events</button>
+<button role="tab" data-v="insc" aria-selected="false">Inscriptions</button>
+<button role="tab" data-v="insta" aria-selected="false">Instagram</button>
+<button role="tab" data-v="ann" aria-selected="false">Messages envoyés</button>
+<button role="tab" data-v="regles" aria-selected="false">Règles</button>
+<button role="tab" data-v="xls" aria-selected="false">Fichier</button>
+</nav>
+
+<section class="view" id="v-events">
+<p class="why" style="margin-top:0">Pour chaque event à venir : le remplissage, et ce que le Capitaine conseille pour la météo et l'encadrement. Le vent vient de l'onglet Vent de l'Accueil, les moniteurs pris et le matos sorti de ses cours, les pièces immobilisées du Gréeur.</p>
+<div class="evs" id="evs"></div>
+<div id="ev-work"></div>
+</section>
+
+<section class="view hide" id="v-insc">
+<div class="row" style="justify-content:space-between"><h2>Inscriptions</h2><label class="row" style="gap:8px;margin:0;font-weight:400"><span>Event</span><select id="f-ev" style="width:auto"></select></label></div>
+<p class="why">Quand quelqu'un se désiste, la place est proposée au premier de la liste d'attente, avec un délai pour répondre. S'il ne répond pas, elle passe au suivant.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Rider</th><th>Event</th><th class="n">Pers.</th><th>Niveau</th><th>Matos</th><th>Vidéo</th><th>Statut</th></tr></thead><tbody id="tb-insc"></tbody></table></div>
+</section>
+
+<section class="view hide" id="v-insta">
+<h2>Vidéos des sessions</h2>
+<p class="why">Les moniteurs déposent leurs vidéos dans le dossier de la session. Le Capitaine garde celles où <b>toutes les personnes reconnaissables ont dit oui</b> à leur inscription, choisit l'ordre et les coupes, et l'IA écrit les textes. Il ne monte pas la vidéo : le montage se fait en quelques minutes dans Instagram (ou CapCut) en suivant le plan.</p>
+<div id="sessions"></div>
+<div id="insta-work"></div>
+<h2 style="margin-top:28px">Publications</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Quand</th><th>Format</th><th>Event</th><th>Plan</th><th>Statut</th></tr></thead><tbody id="tb-pub"></tbody></table></div>
+</section>
+
+<section class="view hide" id="v-ann"><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>À</th><th>Type</th><th>Message</th><th>Statut</th></tr></thead><tbody id="tb-ann"></tbody></table></div></section>
+
+<section class="view hide" id="v-regles">
+<h2>Ce que le Capitaine vérifie</h2>
+<p class="why">L'IA lit les messages et écrit les textes. Elle ne décide ni d'une inscription, ni du go / no-go, ni des vidéos publiées : ce sont ces règles. Plages de vent, directions et encadrement inventés pour la démo, à caler avec l'école.</p>
+<div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Event</th><th>Niveau min.</th><th class="n">Vent min</th><th class="n">Vent max</th><th>Directions</th><th class="n">Riders / moniteur</th><th class="n">Min. inscrits</th></tr></thead><tbody id="tb-types"></tbody></table></div>
+<h3 style="margin-top:22px">Les règles, en clair</h3>
+<ul id="rules" style="padding-left:20px"></ul>
+</section>
+
+<section class="view hide" id="v-xls">
+<h2>Les fichiers derrière l'agent</h2>
+<p>Un fichier par sujet, reliés par des identifiants. Le Capitaine a sa propre base, <b>Events</b>, et lit celles des deux autres agents.</p>
+<div class="grid3" style="margin-top:12px">
+<div class="bubble out" style="white-space:normal"><b>Events</b> (propre au Capitaine)<br>Events · Inscriptions · Annonces · Médias · Publications<div class="why">Clés : <b>event</b>, <b>insc</b>, <b>media</b>, <b>pub</b>.</div></div>
+<div class="bubble" style="white-space:normal"><b>Réservations</b> (Accueil, lu)<br>Vent · Réservations<div class="why">Le vent prévu ; les moniteurs et le matos déjà pris par un cours.</div></div>
+<div class="bubble" style="white-space:normal"><b>Matos</b> (Gréeur, lu)<br>Parc · Dégâts<div class="why">Les pièces que l'école peut prêter, moins celles immobilisées.</div></div>
+</div>
+<div class="row" style="margin:14px 0"><button class="sail" id="dl-e">Télécharger Events (.xlsx)</button></div>
+<p class="note" id="xls-state"></p>
+<h3 style="margin-top:28px">Brancher les Google Sheets</h3>
+<p>La page lit les trois Google Sheets de démo avec ton connecteur Google Sheets, et n'écrit que dans Events. n8n travaille sur les mêmes : une inscription qu'il a préparée apparaît dans les demandes.</p>
+<div id="sheet-box">
+<div class="grid3"><div><label for="sheet-e">ID Google Sheet Events</label><input id="sheet-e" autocomplete="off" spellcheck="false"></div><div><label for="sheet-r">ID Google Sheet Réservations</label><input id="sheet-r" autocomplete="off" spellcheck="false"></div><div><label for="sheet-m">ID Google Sheet Matos</label><input id="sheet-m" autocomplete="off" spellcheck="false"></div></div>
+<div class="row" style="margin-top:10px"><button class="main" id="sheet-load">Charger les Google Sheets</button><button id="sheet-refresh" class="hide">Recharger</button></div>
+</div>
+<p class="note" id="sheet-state"></p>
+</section>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script>
+{
+// Règles de L'Accueil — UN SEUL fichier, utilisé tel quel par :
+//   · la page de démo (injecté par tools/build.py),
+//   · les nodes Code n8n (recopié par tools/build.py, précédé de `const R = {...}` tiré du JSON).
+// Fonctions pures : elles reçoivent toutes les données en paramètre, rien n'est lu ailleurs.
+// Ce qui est décidé ici (créneau, matos, prix) ne vient JAMAIS de l'IA : l'IA lit le message et rédige la réponse.
+
+const A_DAY = 864e5;
+const aIso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const aDate = s => {
+  const t = String(s ?? '').trim(), fr = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  const d = fr ? new Date(+fr[3], +fr[2] - 1, +fr[1], 12) : new Date(t.slice(0, 10) + 'T12:00:00');
+  return isNaN(d) ? null : d;
+};
+const aNum = v => { const n = parseFloat(String(v ?? '').replace(/[\s  €]/g, '').replace(',', '.')); return isNaN(n) ? null : n; };
+const aYes = v => /^(o|oui|true|1|y)/i.test(String(v ?? ''));
+const aList = v => String(v ?? '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+
+// « Voile kite 9 m » → 9 ; « Aile wing 4,5 m » → 4.5 ; « Planche wingfoil 140 L » → 140 ; « Foil 1800 cm² » → 1800
+function aTaille(designation) {
+  const m = String(designation).match(/(\d+(?:[.,]\d+)?)\s*(m\b|L\b|cm)/);
+  return m ? parseFloat(m[1].replace(',', '.')) : null;
+}
+
+// Pièces immobilisées par le Gréeur : un dégât « ne pas sortir » pas encore réparé.
+function aImmobilises(degats) {
+  return new Set(degats.filter(d => d.statut !== 'Réparé' && aYes(d.immobilise)).map(d => String(d.id).trim()));
+}
+
+const aActive = r => !/annul/i.test(r.statut || '');
+const aMemeCreneau = (r, date, creneau) => aIso(aDate(r.date) || new Date(0)) === date && r.creneau === creneau && aActive(r);
+
+function aVent(vent, date, creneau) {
+  const v = vent.find(x => aIso(aDate(x.date) || new Date(0)) === date);
+  if (!v || aNum(v[creneau]) === null) return null;
+  return {nds: aNum(v[creneau]), dir: v.dir || ''};
+}
+
+function aCible(R, regle, poids, nds) {
+  const t = R.tailles[regle];
+  if (!t) return null; // « grand » : la plus grande disponible
+  const ligne = t.find(l => nds <= l.vent_max) || t[t.length - 1];
+  return (ligne.par_poids.find(([max]) => poids <= max) || ligne.par_poids[ligne.par_poids.length - 1])[1];
+}
+
+// Choisit une pièce libre de la catégorie, la plus proche de la taille visée.
+// Préférence : taille exacte, puis plus proche, puis pièce en bon état (le Gréeur dit « à remplacer » = à contrôler).
+function aChoisir(parc, categorie, cible, libres, etat) {
+  const c = parc.filter(p => p.categorie === categorie && libres.has(p.id))
+    .map(p => ({p, t: aTaille(p.designation), e: etat ? etat(p.id) : 'OK'}));
+  if (!c.length) return null;
+  c.sort((a, b) => cible === null ? (b.t - a.t) || (a.e === 'OK' ? -1 : 1)
+    : (Math.abs(a.t - cible) - Math.abs(b.t - cible)) || ((a.e === 'OK' ? 0 : 1) - (b.e === 'OK' ? 0 : 1)) || (b.t - a.t));
+  return c[0];
+}
+
+// Vérifie UN créneau pour une demande.
+// req = {offre, nb, participants:[{prenom, poids, age}]}
+// ctx = {R, parc, degats, resas, vent, today, etat?(id) -> état Gréeur}
+function aEvaluer(req, date, creneau, ctx) {
+  const {R, parc} = ctx;
+  const off = R.offres.find(o => o.code === req.offre);
+  const cr = R.creneaux.find(c => c.code === creneau);
+  const out = {date, creneau, label: cr ? cr.label : creneau, ok: false, bloquant: [], notes: [], matos: [], moniteurs: [], prix_total: 0, acompte: 0};
+  if (!off || !cr) { out.bloquant.push('offre ou créneau inconnu'); return out; }
+  const d = aDate(date);
+  if (!d || d < new Date(ctx.today.getTime() - A_DAY / 2)) { out.bloquant.push('date passée'); return out; }
+  const now = ctx.now || new Date();
+  if (date === aIso(now) && now.getHours() * 60 + now.getMinutes() >= +cr.debut.slice(0, 2) * 60 + +cr.debut.slice(3)) { out.bloquant.push('créneau déjà commencé'); return out; }
+
+  const parts = (req.participants && req.participants.length ? req.participants : [{}]);
+  while (parts.length < (req.nb || 1)) parts.push({});
+  for (const p of parts) {
+    if (p.age != null && p.age < off.age_min) out.bloquant.push(`${p.prenom || 'un participant'} : ${p.age} ans, âge minimum ${off.age_min} ans pour « ${off.nom} »`);
+    if (p.poids != null && p.poids < off.poids_min) out.bloquant.push(`${p.prenom || 'un participant'} : ${p.poids} kg, poids minimum ${off.poids_min} kg`);
+  }
+
+  const v = aVent(ctx.vent, date, creneau);
+  out.vent = v;
+  if (!v) out.bloquant.push('pas encore de prévision de vent pour ce jour');
+  else if (v.nds < off.vent_min) out.bloquant.push(`vent prévu ${v.nds} nds, il en faut au moins ${off.vent_min}`);
+  else if (v.nds > off.vent_max) out.bloquant.push(`vent prévu ${v.nds} nds, au-delà de ${off.vent_max} nds pour une ${off.nom.toLowerCase()}`);
+
+  const ici = ctx.resas.filter(r => aMemeCreneau(r, date, creneau) && r.resa !== req.sauf);
+  const pris = new Set(ici.flatMap(r => aList(r.moniteur)));
+  const besoin = Math.ceil(parts.length / off.max_eleves);
+  const dispo = R.moniteurs.filter(m => !pris.has(m));
+  if (dispo.length < besoin) out.bloquant.push(besoin > 1 ? `il faut ${besoin} moniteurs, ${dispo.length} libre(s)` : 'aucun moniteur libre');
+  else out.moniteurs = dispo.slice(0, besoin);
+
+  const immo = aImmobilises(ctx.degats);
+  const occupe = new Set(ici.flatMap(r => aList(r.matos)));
+  const libres = new Set(parc.map(p => p.id).filter(id => !immo.has(id) && !occupe.has(id)));
+  const nds = v ? v.nds : 16;
+  for (const p of parts) {
+    const poids = p.poids ?? R.tailles.poids_par_defaut;
+    const ligne = {prenom: p.prenom || '', poids: p.poids ?? null, ids: [], detail: []};
+    for (const m of off.matos) {
+      const cible = aCible(R, m.regle, poids, nds);
+      const pick = aChoisir(parc, m.categorie, cible, libres, ctx.etat);
+      if (!pick) { out.bloquant.push(`plus de ${m.categorie.toLowerCase()} libre sur ce créneau`); continue; }
+      libres.delete(pick.p.id);
+      ligne.ids.push(pick.p.id);
+      let txt = `${pick.p.id} · ${pick.p.designation}`;
+      if (cible !== null && pick.t !== cible) {
+        const raisons = parc.filter(x => x.categorie === m.categorie && aTaille(x.designation) === cible)
+          .map(x => immo.has(x.id) ? `${x.id} immobilisée (Gréeur)` : occupe.has(x.id) ? `${x.id} déjà réservée` : '').filter(Boolean);
+        txt += ` (au lieu de ${String(cible).replace('.', ',')}${m.categorie === 'Planche wingfoil' ? ' L' : ' m'}${raisons.length ? ' : ' + raisons.join(', ') : ' : taille absente du parc'})`;
+        out.notes.push(`${pick.p.id} remplace la taille idéale`);
+      }
+      if (pick.e && pick.e !== 'OK') { txt += ` — ${pick.e} selon le Gréeur, à contrôler avant de sortir`; out.notes.push(`${pick.p.id} : ${pick.e}`); }
+      ligne.detail.push(txt);
+    }
+    if (p.poids == null) out.notes.push(`poids inconnu (${p.prenom || 'participant'}) : taille calculée sur ${poids} kg, à confirmer`);
+    out.matos.push(ligne);
+  }
+  out.prix_total = off.prix * parts.length;
+  out.acompte = Math.round(out.prix_total * R.acompte_pct / 100);
+  out.ok = !out.bloquant.length;
+  return out;
+}
+
+// Propose des créneaux : d'abord ceux demandés, puis jusqu'à 2 alternatives sur les 7 jours suivants.
+// req.date (ISO ou '') et req.moment ('matin' | 'midi' | 'aprem' | '').
+function aProposer(req, ctx) {
+  const {R} = ctx, today = ctx.today, demandes = [], alternatives = [];
+  const cr = R.creneaux.map(c => c.code);
+  const voulu = req.moment && cr.includes(req.moment) ? [req.moment] : cr;
+  if (req.date) for (const c of voulu) demandes.push(aEvaluer(req, req.date, c, ctx));
+  const debut = req.date ? aDate(req.date) : today;
+  for (let k = 0; k <= 7 && alternatives.length < 2; k++) {
+    const day = aIso(new Date(Math.max(debut.getTime(), today.getTime()) + k * A_DAY));
+    for (const c of (k === 0 && req.date ? cr : voulu.concat(cr.filter(x => !voulu.includes(x))))) {
+      if (demandes.some(e => e.date === day && e.creneau === c)) continue;
+      const e = aEvaluer(req, day, c, ctx);
+      if (e.ok) alternatives.push(e);
+      if (alternatives.length >= 2) break;
+    }
+  }
+  const retenu = demandes.find(e => e.ok) || alternatives[0] || null;
+  // Autre offre possible quand la seule chose qui bloque est l'âge (ex. kite à 10 ans → wingfoil)
+  let autre = null;
+  const bloqueAge = (demandes[0] || alternatives[0] || aEvaluer(req, aIso(today), 'matin', ctx)).bloquant.some(b => /âge minimum/.test(b));
+  if (!retenu || bloqueAge) {
+    const ages = (req.participants || []).map(p => p.age).filter(a => a != null);
+    const o = R.offres.find(x => x.code !== req.offre && ages.every(a => a >= x.age_min));
+    if (o && ages.length) {
+      const r2 = aProposer({...req, offre: o.code, _sansAutre: true}, ctx);
+      if (!req._sansAutre && r2.retenu) autre = {offre: o, retenu: r2.retenu};
+    }
+  }
+  return {demandes, alternatives, retenu: (bloqueAge ? null : retenu), autre};
+}
+
+// Message après le cours : modèle fixe par langue (pas d'IA : il part sans relecture).
+const A_APRES = {
+  fr: (x) => `Merci pour le cours, ${x.prenom} ! Voici les photos de ta séance : ${x.album}. Si tu as aimé, tu nous laisses un avis Google ? ${x.avis}. Pour ta prochaine session : −${x.pct} % avec le code ${x.code} (valable ${x.mois} mois). À bientôt sur l'eau ! — ${x.ecole}`,
+  en: (x) => `Thanks for today's lesson, ${x.prenom}! Here are the photos from your session: ${x.album}. If you enjoyed it, would you leave us a Google review? ${x.avis}. For your next session: ${x.pct}% off with code ${x.code} (valid ${x.mois} months). See you on the water! — ${x.ecole}`,
+  de: (x) => `Danke für die Stunde heute, ${x.prenom}! Hier sind die Fotos deiner Session: ${x.album}. Wenn es dir gefallen hat, hinterlässt du uns eine Google-Bewertung? ${x.avis}. Für deine nächste Session: −${x.pct} % mit dem Code ${x.code} (${x.mois} Monate gültig). Bis bald auf dem Wasser! — ${x.ecole}`,
+  es: (x) => `¡Gracias por la clase de hoy, ${x.prenom}! Aquí tienes las fotos de tu sesión: ${x.album}. Si te gustó, ¿nos dejas una reseña en Google? ${x.avis}. Para tu próxima sesión: −${x.pct} % con el código ${x.code} (válido ${x.mois} meses). ¡Hasta pronto en el agua! — ${x.ecole}`,
+};
+function aCode(R, client) {
+  const p = String(client || 'CLIENT').split(/[\s&,]/)[0].normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 10);
+  return R.reduction.prefixe + (p || 'CLIENT');
+}
+function aMessageApres(R, resa, album) {
+  const f = A_APRES[resa.langue] || A_APRES.en;
+  return f({prenom: resa.client, album: album || R.lien_album_defaut, avis: R.lien_avis, pct: R.reduction.pct, code: resa.code || aCode(R, resa.client), mois: R.reduction.validite_mois, ecole: R.ecole});
+}
+
+// Les lignes « Utilisations » d'un cours terminé : une par pièce sortie.
+function aUtilisations(R, resa) {
+  const off = R.offres.find(o => o.code === resa.offre);
+  return aList(resa.matos).map(id => ({date: aIso(aDate(resa.date)), resa: resa.resa, id, heures: off ? off.duree_h : 2, client: resa.client}));
+}
+
+// ---------- Ce qu'on demande à l'IA (mêmes consignes dans la page et dans n8n) ----------
+const aFrLong = s => { const d = aDate(s); return d ? d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}) : String(s); };
+const aJours = today => Array.from({length: 8}, (_, j) => aIso(new Date(today.getTime() + j * A_DAY)));
+
+// 1. Lire le message : l'IA extrait la demande en JSON, rien d'autre.
+function aPromptLecture(R, today, msg) {
+  const ds = aJours(today).map(x => `${x} (${aDate(x).toLocaleDateString('fr-FR', {weekday: 'long'})})`);
+  return `Tu es "L'Accueil", l'assistant de réservation d'une école de kitesurf et de wingfoil en Guadeloupe (${R.ecole}, ${R.lieu}).
+Un vacancier écrit sur Instagram ou par email. Extrais sa demande en JSON. Tu ne réponds pas au client ici.
+
+AUJOURD'HUI : ${aIso(today)}. Les 8 prochains jours : ${ds.join(', ')}.
+COURS PROPOSÉS : ${JSON.stringify(R.offres.map(o => ({code: o.code, nom: o.nom})))}
+CRÉNEAUX : ${JSON.stringify(R.creneaux.map(c => ({code: c.code, horaire: c.label})))}
+
+Règles :
+- "langue" : code ISO à 2 lettres de la langue du message (fr, en, de, es…).
+- "client" : prénom ou pseudo de la personne qui écrit, sinon "".
+- "offre" : le code du cours le plus adapté. Débutant kite → "kite-init". Déjà autonome en kite et veut progresser → "kite-perf". Wing ou wingfoil → "wing-init". Location seule, cours privé, autre sport ou demande hors de ces cours → "autre".
+- "participants" : une entrée par personne qui naviguerait (pas l'expéditeur s'il réserve seulement pour un autre), avec "prenom" (ou "" ou un rôle comme "fils"), "poids" en kg (nombre ou null) et "age" (nombre ou null). Ne devine ni poids ni âge.
+- "date" : la date voulue au format AAAA-MM-JJ, calculée à partir d'aujourd'hui ("demain", "jeudi", "ce week-end" = le samedi), sinon "".
+- "moment" : "matin", "midi", "aprem" ou "" si non précisé.
+- "question" : toute autre question posée (prix, matériel, lieu…), sinon "".
+- "resume" : une phrase en français qui résume la demande.
+Réponds UNIQUEMENT avec un objet JSON : {"langue":"","client":"","offre":"","participants":[{"prenom":"","poids":null,"age":null}],"date":"","moment":"","question":"","resume":""}
+
+MESSAGE : """${msg}"""`;
+}
+
+// Vérifie la réponse de l'IA : tout ce qui sort des listes autorisées est remplacé par une valeur sûre.
+function aNormReq(j, demande, R, today) {
+  j = j || {};
+  const parts = Array.isArray(j.participants) && j.participants.length
+    ? j.participants.slice(0, 6).map(p => ({prenom: String(p.prenom || '').slice(0, 30), poids: aNum(p.poids), age: aNum(p.age)}))
+    : [{prenom: '', poids: null, age: null}];
+  return {
+    langue: /^[a-z]{2}$/.test(j.langue) ? j.langue : (demande.langue || 'fr'),
+    client: String(j.client || '').slice(0, 40) || String(demande.contact || '').replace(/^@/, '').split(/[._@]/)[0],
+    offre: R.offres.some(o => o.code === j.offre) ? j.offre : (j.offre === 'autre' ? 'autre' : 'kite-init'),
+    participants: parts,
+    date: aJours(today).includes(j.date) ? j.date : '',
+    moment: ['matin', 'midi', 'aprem'].includes(j.moment) ? j.moment : '',
+    question: String(j.question || ''), resume: String(j.resume || ''),
+  };
+}
+
+// Les faits vérifiés que l'IA a le droit d'utiliser pour répondre. e = le créneau retenu (ou null).
+function aFaits(R, req, prop, e) {
+  const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+  const off = c => R.offres.find(o => o.code === c);
+  const f = {ecole: R.ecole, lieu: R.lieu, client: req.client, langue: req.langue, question_du_client: req.question};
+  if (req.offre === 'autre') return {...f, cas: 'hors_offre', a_dire: 'demande hors de nos cours : un membre de l\'équipe revient vers lui rapidement'};
+  const first = prop && prop.demandes.find(x => !x.ok);
+  if (first && !prop.demandes.some(x => x.ok)) f.creneau_demande_impossible = {quand: aFrLong(first.date) + ' ' + first.label, pourquoi: first.bloquant};
+  if (!e) return {...f, cas: 'aucun_creneau', a_dire: 'pas de créneau possible sur 7 jours, proposer de revenir vers lui dès que le vent ou le planning change'};
+  const o = off(e._offre || req.offre);
+  return {...f, cas: e._offre ? 'autre_cours_propose' : 'creneau_ok', cours: o.nom, duree: o.duree_h + ' h', quand: aFrLong(e.date) + ', ' + e.label, participants: e.matos.length,
+    prix_par_personne: eur(o.prix), prix_total: eur(e.prix_total), acompte: `${eur(e.acompte)} (${R.acompte_pct} %) pour bloquer le créneau`, lien_acompte: R.lien_acompte,
+    vent_prevu: e.vent ? e.vent.nds + ' nœuds' : '', meteo: R.annulation, materiel: 'tout le matériel est fourni',
+    a_demander: e.notes.some(n => /poids/.test(n)) ? 'son poids (pour préparer la bonne taille de matériel)' : '',
+    pourquoi_autre_cours: e._offre ? `l'âge minimum du cours demandé est ${off(req.offre).age_min} ans, ${o.nom} est possible dès ${o.age_min} ans` : ''};
+}
+
+// 2. Rédiger la réponse : l'IA reformule les faits, dans la langue du client.
+function aPromptReponse(F, message) {
+  return `Tu es "L'Accueil", qui répond aux vacanciers pour l'école ${F.ecole} (${F.lieu}, Guadeloupe).
+Écris la réponse au message ci-dessous, dans la langue "${F.langue}", sur le ton du message reçu (tutoiement si la personne tutoie, sinon vouvoiement ; chaleureux, simple). 110 mots maximum, sans markdown, signé "${F.ecole}".
+Utilise UNIQUEMENT les faits fournis : n'invente ni prix, ni horaire, ni condition, ni promesse. Si un fait manque pour répondre à une question du client, dis que l'équipe lui répond très vite. Écris les liens tels quels.
+FAITS : ${JSON.stringify(F)}
+MESSAGE DU CLIENT : """${message}"""`;
+}
+
+// Le créneau retenu par défaut : celui demandé s'il tient, sinon la 1re alternative, sinon l'autre cours possible.
+function aRetenu(prop) {
+  if (!prop) return null;
+  const ok = prop.demandes.find(e => e.ok) || prop.alternatives[0];
+  return ok || (prop.autre ? {...prop.autre.retenu, _offre: prop.autre.offre.code} : null);
+}
+
+// Règles du Capitaine — UN SEUL fichier, utilisé tel quel par :
+//   · la page de démo (injecté par tools/build.py, après accueil_regles.js),
+//   · les nodes Code n8n (recopié par tools/build.py, précédé de `const R = {...}`, `const RC = {...}` et accueil_regles.js).
+// Il réutilise les outils de l'Accueil (aDate, aIso, aNum, aYes, aList, aVent, aImmobilises, aMemeCreneau, aFrLong) :
+// même vent, mêmes moniteurs, même matos.
+// Fonctions pures. Ce qui est décidé ici (go/no-go conseillé, places, liste d'attente, choix des vidéos) ne vient JAMAIS de l'IA.
+// La décision go / no-go reste celle de l'école : le Capitaine la prépare, il ne la prend pas.
+
+const cType = (RC, code) => RC.types.find(t => t.code === code) || null;
+const cNiv = (RC, n) => RC.niveaux.indexOf(String(n || '').toLowerCase());
+const cActive = i => ['Inscrit', 'Place proposée'].includes(i.statut);
+const cDate = ev => aIso(aDate(ev.date) || new Date(0));
+
+// Places prises (Inscrit + Place proposée) et liste d'attente dans l'ordre d'arrivée.
+function cPlaces(ev, inscs) {
+  const L = inscs.filter(i => i.event === ev.event);
+  const pris = L.filter(cActive).reduce((s, i) => s + (aNum(i.nb) || 1), 0);
+  const attente = L.filter(i => i.statut === "Liste d'attente").sort((a, b) => String(a.recu).localeCompare(String(b.recu)));
+  return {pris, libres: Math.max(0, (aNum(ev.places) || 0) - pris), attente, inscrits: L.filter(cActive)};
+}
+
+// Moniteurs libres sur le créneau : ceux que l'Accueil n'a pas déjà mis sur un cours.
+function cMoniteursLibres(date, creneau, ctx) {
+  const pris = new Set(ctx.resas.filter(r => aMemeCreneau(r, date, creneau)).flatMap(r => aList(r.moniteur)));
+  return ctx.R.moniteurs.filter(m => !pris.has(m));
+}
+
+// Matos de l'école libre sur le créneau, par catégorie : ni immobilisé par le Gréeur, ni pris par un cours de l'Accueil.
+function cMatosLibre(date, creneau, categorie, ctx) {
+  const immo = aImmobilises(ctx.degats);
+  const occupe = new Set(ctx.resas.filter(r => aMemeCreneau(r, date, creneau)).flatMap(r => aList(r.matos)));
+  return ctx.parc.filter(p => p.categorie === categorie && !immo.has(p.id) && !occupe.has(p.id));
+}
+
+// Vérifie un event sur une date et un créneau donnés (le sien, ou une date de report).
+// ctx = {RC, R, inscs, vent, resas, parc, degats, today}
+function cVerifier(ev, date, creneau, ctx) {
+  const {RC} = ctx, t = cType(RC, ev.type), C = [];
+  const add = (c, txt) => C.push({c, t: txt});
+  if (!t) return {checks: [{c: 'n', t: 'type d\'event inconnu'}], reco: 'No-go', bloquant: ['type inconnu']};
+  const P = cPlaces(ev, ctx.inscs), m = RC.marge_vent_nds;
+  const v = aVent(ctx.vent, date, creneau);
+  if (!v) add('n', 'Pas encore de prévision de vent');
+  else if (v.nds < t.vent_min || v.nds > t.vent_max) add('n', `Vent prévu ${v.nds} nds : hors de la plage ${t.vent_min}–${t.vent_max} nds`);
+  else if (v.nds < t.vent_min + m || v.nds > t.vent_max - m) add('w', `Vent prévu ${v.nds} nds : dans la plage ${t.vent_min}–${t.vent_max} nds, mais à moins de ${m} nds de la limite`);
+  else add('y', `Vent prévu ${v.nds} nds ${v.dir} (plage ${t.vent_min}–${t.vent_max} nds)`);
+  if (v && t.directions.length) {
+    if (t.directions.includes(v.dir)) add('y', `Direction ${v.dir} : bonne pour le parcours`);
+    else add('n', `Direction ${v.dir} : pas dans les directions possibles (${t.directions.join(', ')})`);
+  }
+  const besoin = Math.max(1, Math.ceil(P.pris / t.riders_par_moniteur)), libres = cMoniteursLibres(date, creneau, ctx);
+  if (libres.length >= besoin) add('y', `${besoin} moniteur(s) pour ${P.pris} riders : ${libres.slice(0, besoin).join(', ')} libre(s)`);
+  else add('n', `Il faut ${besoin} moniteur(s) pour ${P.pris} riders, ${libres.length} libre(s) (les autres sont sur un cours de l'Accueil)`);
+  const loc = P.inscrits.filter(i => !aYes(i.matos_perso)).reduce((s, i) => s + (aNum(i.nb) || 1), 0);
+  for (const cat of t.matos_ecole) {
+    const lib = cMatosLibre(date, creneau, cat, ctx).length;
+    if (!loc) continue;
+    if (lib >= loc) add('y', `${cat} de l'école : ${loc} à prêter, ${lib} disponible(s)`);
+    else add('n', `${cat} de l'école : ${loc} à prêter, seulement ${lib} disponible(s) (Gréeur + cours compris)`);
+  }
+  if (P.pris < t.min_inscrits) add('n', `${P.pris} inscrit(s), il en faut au moins ${t.min_inscrits}`);
+  if (t.bateau) add('w', 'Bateau de sécurité à préparer (pas suivi dans la démo)');
+  const n = C.filter(x => x.c === 'n'), w = C.filter(x => x.c === 'w' && !/Bateau/.test(x.t));
+  return {date, creneau, vent: v, checks: C, besoin, libres, reco: n.length ? 'No-go' : w.length ? 'Limite' : 'Go', bloquant: n.map(x => x.t)};
+}
+
+// Première date de report possible sur les 7 jours après l'event, même créneau d'abord, puis les autres.
+function cReport(ev, ctx) {
+  const d0 = aDate(ev.date) || ctx.today, cr = [ev.creneau, ...ctx.R.creneaux.map(c => c.code).filter(c => c !== ev.creneau)];
+  for (let k = 1; k <= 7; k++) {
+    const day = aIso(new Date(d0.getTime() + k * A_DAY));
+    for (const c of cr) {
+      const x = cVerifier(ev, day, c, ctx);
+      if (x.reco === 'Go') return {...x, label: (ctx.R.creneaux.find(z => z.code === c) || {}).label || c};
+    }
+  }
+  return null;
+}
+
+// L'état d'un event à venir : la recommandation pour sa date, et un report si ça ne tient pas.
+function cEtat(ev, ctx) {
+  const x = cVerifier(ev, cDate(ev), ev.creneau, ctx);
+  return {...x, report: x.reco === 'No-go' ? cReport(ev, ctx) : null};
+}
+
+// Faut-il relancer ? Event ouvert, dans les N jours, rempli à moins de X %.
+function cARelancer(ev, ctx) {
+  const {RC} = ctx, P = cPlaces(ev, ctx.inscs), d = aDate(ev.date);
+  if (!d || !/Ouvert/.test(ev.statut)) return null;
+  const j = Math.round((d - ctx.today) / A_DAY), pct = Math.round(P.pris / (aNum(ev.places) || 1) * 100);
+  return j >= 0 && j <= RC.relance.jours_avant && pct < RC.relance.remplissage_pct ? {jours: j, pct, libres: P.libres} : null;
+}
+
+// Les riders à prévenir pour une relance : déjà venus à un event (niveau connu) ou clients de l'Accueil qui ont fini un cours,
+// au bon niveau pour l'event, pas déjà inscrits. Un seul message par contact.
+function cCibles(ev, ctx) {
+  const {RC} = ctx, t = cType(RC, ev.type), deja = new Set(ctx.inscs.filter(i => i.event === ev.event && i.statut !== 'Désisté').map(i => i.contact));
+  const vus = new Map();
+  for (const i of ctx.inscs) if (i.event !== ev.event && cActive(i) && cNiv(RC, i.niveau) >= cNiv(RC, t.niveau_min)) vus.set(i.contact, {nom: i.nom, contact: i.contact, canal: i.canal, langue: i.langue, pourquoi: 'inscrit à un autre event'});
+  // Après une initiation à l'Accueil on est « initié » dans ce sport : ça suffit pour une clinic, pas pour un downwind.
+  const sport = /wing/.test(ev.type) ? 'wing' : 'kite';
+  for (const r of ctx.resas) if (r.statut === 'Terminé' && String(r.offre).startsWith(sport) && cNiv(RC, 'initié') >= cNiv(RC, t.niveau_min) && !vus.has(r.contact))
+    vus.set(r.contact, {nom: r.client, contact: r.contact, canal: r.canal, langue: r.langue, pourquoi: 'a fini un cours à l\'école'});
+  return [...vus.values()].filter(c => !deja.has(c.contact));
+}
+
+// ---------- Messages fixes (partent après un clic de l'école, sans IA : ils doivent être prévisibles) ----------
+const C_MSG = {
+  fr: {
+    go: x => `C'est GO pour ${x.titre} ${x.quand} ! RDV ${x.rdv}. Vent prévu ${x.vent}. Pense crème solaire et eau. À demain sur l'eau ! — ${x.ecole}`,
+    report: x => `Pas de ${x.titre} ${x.quand} : ${x.raison}. On le décale au ${x.report}, même RDV. Si ça ne te va pas, réponds simplement à ce message et on te rembourse. — ${x.ecole}`,
+    annule: x => `Pas de ${x.titre} ${x.quand} : ${x.raison}. On n'a pas trouvé de date de report dans les 7 jours, tu es remboursé(e) intégralement. On te prévient dès le prochain ! — ${x.ecole}`,
+    place: x => `Bonne nouvelle ${x.nom} : une place s'est libérée pour ${x.titre} ${x.quand} ! Elle est à toi si tu confirmes d'ici ${x.delai} h (${x.lien}). — ${x.ecole}`,
+    relance: x => `Salut ${x.nom} ! ${x.titre} ${x.quand} : il reste ${x.libres} places. Ça te dit ? Inscription : ${x.lien} — ${x.ecole}`,
+  },
+  en: {
+    go: x => `It's a GO for ${x.titre} ${x.quand}! Meet at ${x.rdv}. Wind forecast ${x.vent}. Bring sunscreen and water. See you on the water! — ${x.ecole}`,
+    report: x => `No ${x.titre} ${x.quand}: ${x.raison}. We're moving it to ${x.report}, same meeting point. If that doesn't work for you, just reply and we'll refund you. — ${x.ecole}`,
+    annule: x => `No ${x.titre} ${x.quand}: ${x.raison}. We couldn't find a new date within 7 days, so you'll get a full refund. We'll let you know about the next one! — ${x.ecole}`,
+    place: x => `Good news ${x.nom}: a spot just opened up for ${x.titre} ${x.quand}! It's yours if you confirm within ${x.delai} h (${x.lien}). — ${x.ecole}`,
+    relance: x => `Hi ${x.nom}! ${x.titre} ${x.quand}: ${x.libres} spots left. Want to join? Sign up: ${x.lien} — ${x.ecole}`,
+  },
+  de: {
+    go: x => `GO für ${x.titre} ${x.quand}! Treffpunkt: ${x.rdv}. Windvorhersage ${x.vent}. Denk an Sonnencreme und Wasser. Bis morgen auf dem Wasser! — ${x.ecole}`,
+    report: x => `Kein ${x.titre} ${x.quand}: ${x.raison}. Wir verschieben auf ${x.report}, gleicher Treffpunkt. Passt es dir nicht, antworte einfach und wir erstatten dir den Betrag. — ${x.ecole}`,
+    annule: x => `Kein ${x.titre} ${x.quand}: ${x.raison}. Innerhalb von 7 Tagen gibt es keinen Ersatztermin, du bekommst alles zurück. Wir melden uns beim nächsten Mal! — ${x.ecole}`,
+    place: x => `Gute Nachricht ${x.nom}: Für ${x.titre} ${x.quand} ist ein Platz frei geworden! Er gehört dir, wenn du innerhalb von ${x.delai} Std. bestätigst (${x.lien}). — ${x.ecole}`,
+    relance: x => `Hi ${x.nom}! ${x.titre} ${x.quand}: noch ${x.libres} Plätze frei. Lust? Anmeldung: ${x.lien} — ${x.ecole}`,
+  },
+  es: {
+    go: x => `¡GO para ${x.titre} ${x.quand}! Punto de encuentro: ${x.rdv}. Viento previsto ${x.vent}. Trae crema solar y agua. ¡Hasta mañana en el agua! — ${x.ecole}`,
+    report: x => `No hay ${x.titre} ${x.quand}: ${x.raison}. Lo pasamos a ${x.report}, mismo punto de encuentro. Si no te va bien, responde y te devolvemos el dinero. — ${x.ecole}`,
+    annule: x => `No hay ${x.titre} ${x.quand}: ${x.raison}. No encontramos otra fecha en 7 días, te devolvemos todo. ¡Te avisamos del próximo! — ${x.ecole}`,
+    place: x => `¡Buenas noticias ${x.nom}! Se ha liberado una plaza para ${x.titre} ${x.quand}. Es tuya si confirmas en ${x.delai} h (${x.lien}). — ${x.ecole}`,
+    relance: x => `¡Hola ${x.nom}! ${x.titre} ${x.quand}: quedan ${x.libres} plazas. ¿Te apuntas? Inscripción: ${x.lien} — ${x.ecole}`,
+  },
+};
+const C_RAISON = {
+  fr: {vent: 'pas assez de vent prévu', fort: 'trop de vent prévu', dir: 'mauvaise direction de vent pour le parcours', autre: 'les conditions ne sont pas réunies'},
+  en: {vent: 'not enough wind forecast', fort: 'too much wind forecast', dir: 'wrong wind direction for the route', autre: 'conditions are not right'},
+  de: {vent: 'zu wenig Wind vorhergesagt', fort: 'zu viel Wind vorhergesagt', dir: 'falsche Windrichtung für die Strecke', autre: 'die Bedingungen passen nicht'},
+  es: {vent: 'no hay suficiente viento previsto', fort: 'demasiado viento previsto', dir: 'dirección de viento no adecuada', autre: 'las condiciones no son buenas'},
+};
+const cQuand = (lang, date, horaire) => {
+  const d = aDate(date), loc = {fr: 'fr-FR', en: 'en-GB', de: 'de-DE', es: 'es-ES'}[lang] || 'en-GB';
+  return (d ? d.toLocaleDateString(loc, {weekday: 'long', day: 'numeric', month: 'long'}) : date) + (horaire ? ` (${horaire})` : '');
+};
+function cRaisonCode(etat) {
+  const b = (etat.bloquant || []).join(' ');
+  return /Direction/.test(b) ? 'dir' : /Vent prévu (\d+)/.test(b) ? (+b.match(/Vent prévu (\d+)/)[1] > 20 ? 'fort' : 'vent') : 'autre';
+}
+// Un message fixe, dans la langue du rider (anglais si on n'a pas sa langue).
+function cMessage(kind, RC, ev, i, extra) {
+  const lang = C_MSG[i.langue] ? i.langue : 'en', x = extra || {};
+  return C_MSG[lang][kind]({ecole: RC.ecole, titre: ev.titre, quand: cQuand(lang, ev.date, ev.horaire), rdv: ev.rdv, nom: i.nom || '',
+    vent: x.vent || '', raison: (C_RAISON[lang] || C_RAISON.en)[x.raison || 'autre'], report: x.report ? cQuand(lang, x.report.date, x.report.label) : '',
+    delai: RC.liste_attente_delai_h, lien: RC.lien_inscription, libres: x.libres ?? ''});
+}
+
+// ---------- Inscription : l'IA lit le message, le code décide ----------
+function cPromptLecture(RC, events, today, msg) {
+  const L = events.filter(e => (aDate(e.date) || today) >= new Date(today.getTime() - A_DAY / 2) && !/Termin|Annul/.test(e.statut))
+    .map(e => ({event: e.event, titre: e.titre, quand: aFrLong(e.date) + ' ' + (e.horaire || ''), type: (cType(RC, e.type) || {}).nom}));
+  return `Tu es "Le Capitaine", l'assistant events d'une école de kitesurf et de wingfoil en Guadeloupe (${RC.ecole}, ${RC.lieu}).
+Quelqu'un écrit sur Instagram ou par email pour un event. Extrais sa demande en JSON. Tu ne réponds pas ici.
+
+AUJOURD'HUI : ${aIso(today)} (${today.toLocaleDateString('fr-FR', {weekday: 'long'})}).
+EVENTS À VENIR : ${JSON.stringify(L)}
+NIVEAUX : ${JSON.stringify(RC.niveaux)} (débutant = jamais pratiqué ; initié = a pris quelques cours, ne navigue pas seul ; autonome = navigue seul, remonte au vent ; confirmé = plusieurs saisons, sauts, conditions fortes)
+
+Règles :
+- "langue" : code ISO à 2 lettres de la langue du message.
+- "nom" : prénom ou pseudo de la personne, sinon "".
+- "event" : le code de l'event visé (ex. "E-01"), ou "" si aucun ne correspond.
+- "nb" : nombre de personnes à inscrire (1 par défaut).
+- "niveau" : un des NIVEAUX, déduit de ce que la personne dit de sa pratique ; "" si elle n'en dit rien. Ne surestime pas.
+- "matos_perso" : "oui" si elle vient avec son matériel, "non" si elle veut celui de l'école, "" si non précisé.
+- "image_ok" : "oui" si elle accepte d'être filmée ou publiée, "non" si elle refuse, "" si elle n'en parle pas.
+- "question" : toute autre question, sinon "".
+- "resume" : une phrase en français qui résume la demande.
+Réponds UNIQUEMENT avec un objet JSON : {"langue":"","nom":"","event":"","nb":1,"niveau":"","matos_perso":"","image_ok":"","question":"","resume":""}
+
+MESSAGE : """${msg}"""`;
+}
+
+function cNormLecture(j, demande, RC, events) {
+  j = j || {};
+  const yn = v => ['oui', 'non'].includes(v) ? v : '';
+  return {
+    langue: /^[a-z]{2}$/.test(j.langue) ? j.langue : 'fr',
+    nom: String(j.nom || '').slice(0, 40) || String(demande.contact || '').replace(/^@/, '').split(/[._@]/)[0],
+    event: events.some(e => e.event === j.event) ? j.event : '',
+    nb: Math.min(4, Math.max(1, Math.round(aNum(j.nb) || 1))),
+    niveau: RC.niveaux.includes(j.niveau) ? j.niveau : '',
+    matos_perso: yn(j.matos_perso), image_ok: yn(j.image_ok),
+    question: String(j.question || ''), resume: String(j.resume || ''),
+  };
+}
+
+// La décision pour une demande d'inscription. q = lecture normalisée.
+// cas : inscrit | attente | niveau | inconnu_niveau | ferme | inconnu
+function cDecider(q, ev, ctx) {
+  const {RC} = ctx;
+  if (!ev) return {cas: 'inconnu', notes: ['event non identifié : l\'équipe répond']};
+  const t = cType(RC, ev.type), P = cPlaces(ev, ctx.inscs), notes = [];
+  if (/Termin|Annul|No-go/.test(ev.statut) || (aDate(ev.date) || ctx.today) < new Date(ctx.today.getTime() - A_DAY / 2)) return {cas: 'ferme', notes: ['event passé ou annulé'], places: P};
+  if (!q.niveau) return {cas: 'inconnu_niveau', notes: [`niveau non précisé : il faut « ${t.niveau_min} » au minimum`], places: P};
+  if (cNiv(RC, q.niveau) < cNiv(RC, t.niveau_min)) return {cas: 'niveau', notes: [`niveau « ${q.niveau} », il faut « ${t.niveau_min} » pour un ${t.nom.toLowerCase()}`], places: P};
+  if (q.matos_perso === 'non') {
+    const deja = P.inscrits.filter(i => !aYes(i.matos_perso)).reduce((s, i) => s + (aNum(i.nb) || 1), 0);
+    for (const cat of t.matos_ecole) {
+      const lib = cMatosLibre(cDate(ev), ev.creneau, cat, ctx).length;
+      notes.push(lib - deja >= q.nb ? `${cat} de l'école : ${lib - deja} encore à prêter` : `${cat} de l'école : plus assez à prêter (${Math.max(0, lib - deja)} libre)`);
+    }
+  } else if (!q.matos_perso) notes.push('matos perso non précisé : à demander');
+  if (!q.image_ok) notes.push('accord pour être filmé(e) non précisé : à demander');
+  const manqueMatos = notes.some(n => /plus assez/.test(n));
+  if (P.libres >= q.nb && !manqueMatos) return {cas: 'inscrit', notes, places: P};
+  return {cas: 'attente', rang: P.attente.length + 1, notes: manqueMatos ? notes.concat('liste d\'attente à cause du matos de l\'école') : notes, places: P};
+}
+
+// Les faits que l'IA a le droit d'utiliser pour répondre.
+function cFaits(RC, q, ev, dec) {
+  const f = {ecole: RC.ecole, nom: q.nom, langue: q.langue, question_du_rider: q.question};
+  if (!ev || dec.cas === 'inconnu') return {...f, cas: 'inconnu', a_dire: 'on n\'a pas compris pour quel event : l\'équipe revient vers lui très vite, liste des events sur Instagram ' + RC.instagram};
+  const t = cType(RC, ev.type);
+  const base = {...f, event: ev.titre, quand: aFrLong(ev.date) + ' ' + (ev.horaire || ''), rdv: ev.rdv, prix: ev.prix + ' € par personne', nb: q.nb};
+  if (dec.cas === 'ferme') return {...base, cas: 'ferme', a_dire: 'cet event est passé ou annulé ; proposer de le prévenir du prochain'};
+  if (dec.cas === 'niveau') return {...base, cas: 'niveau_insuffisant', niveau_requis: t.niveau_min, niveau_du_rider: q.niveau,
+    a_dire: `le ${t.nom.toLowerCase()} demande d'être ${t.niveau_min} ; proposer des cours de perfectionnement à l'école pour y arriver (l'équipe peut réserver), et le prochain event accessible`};
+  if (dec.cas === 'inconnu_niveau') return {...base, cas: 'niveau_a_demander', niveau_requis: t.niveau_min, a_dire: 'demander son niveau (depuis quand il ride, s\'il navigue seul) avant d\'inscrire'};
+  const a_demander = [q.matos_perso ? '' : 's\'il vient avec son matériel', q.image_ok ? '' : 's\'il est d\'accord pour apparaître sur les vidéos Instagram de l\'école'].filter(Boolean);
+  return {...base, cas: dec.cas === 'inscrit' ? 'inscrit' : 'liste_attente', rang_liste_attente: dec.rang || '',
+    paiement: dec.cas === 'inscrit' ? `à régler pour valider : ${RC.lien_paiement}` : 'rien à payer tant qu\'une place ne se libère pas',
+    matos: q.matos_perso === 'non' ? 'matériel de l\'école prêté (inclus)' : q.matos_perso === 'oui' ? 'il vient avec son matériel' : '',
+    video: q.image_ok === 'non' ? 'c\'est noté : il n\'apparaîtra pas dans nos vidéos' : q.image_ok === 'oui' ? 'il est d\'accord pour apparaître dans nos vidéos' : '',
+    a_demander: a_demander.join(' et '), meteo: 'go / no-go confirmé la veille au soir selon le vent'};
+}
+
+function cPromptReponse(F, message) {
+  return `Tu es "Le Capitaine", qui gère les events de l'école ${F.ecole} (Guadeloupe).
+Écris la réponse au message ci-dessous, dans la langue "${F.langue}", sur le ton du message reçu (tutoiement si la personne tutoie, sinon vouvoiement ; chaleureux, simple). 90 mots maximum, sans markdown, signé "${F.ecole}".
+Utilise UNIQUEMENT les faits fournis : n'invente ni prix, ni horaire, ni condition. Si un fait manque pour répondre à une question, dis que l'équipe lui répond très vite. Écris les liens tels quels.
+FAITS : ${JSON.stringify(F)}
+MESSAGE : """${message}"""`;
+}
+
+// Modèle de secours (FR/EN) si l'IA ne répond pas.
+function cReponseType(F) {
+  const en = F.langue !== 'fr', n = F.nom ? ' ' + F.nom : '';
+  const m = {
+    inconnu: [`Bonjour${n}, merci pour votre message ! L'équipe revient vers vous très vite. — ${F.ecole}`, `Hi${n}, thanks for your message! The team will get back to you very soon. — ${F.ecole}`],
+    ferme: [`Bonjour${n}, cet event est passé, mais on vous prévient du prochain ! — ${F.ecole}`, `Hi${n}, this event is over, but we'll let you know about the next one! — ${F.ecole}`],
+    niveau_insuffisant: [`Bonjour${n}, merci ! ${F.event} demande d'être ${F.niveau_requis}. On peut vous proposer des cours de perfectionnement pour y arriver : on vous en dit plus ? — ${F.ecole}`, `Hi${n}, thanks! ${F.event} requires riders to be ${F.niveau_requis}. We can offer coaching lessons to get you there: want to know more? — ${F.ecole}`],
+    niveau_a_demander: [`Bonjour${n}, avec plaisir ! Pour ${F.event}, il faut naviguer en autonomie : depuis quand ridez-vous ? — ${F.ecole}`, `Hi${n}, happy to have you! For ${F.event} you need to ride independently: how long have you been riding? — ${F.ecole}`],
+    inscrit: [`Bonjour${n}, c'est noté pour ${F.event}, ${F.quand} (${F.nb} pers., ${F.prix}). RDV ${F.rdv}. Pour valider : ${(F.paiement || '').replace(/^.*: /, '')}. Go / no-go confirmé la veille au soir. — ${F.ecole}`, `Hi${n}, you're in for ${F.event}, ${F.quand} (${F.nb} pers., ${F.prix}). Meet at ${F.rdv}. To confirm: ${(F.paiement || '').replace(/^.*: /, '')}. Go / no-go confirmed the evening before. — ${F.ecole}`],
+    liste_attente: [`Bonjour${n}, ${F.event} est complet, mais vous êtes n°${F.rang_liste_attente} sur la liste d'attente. On vous écrit dès qu'une place se libère. — ${F.ecole}`, `Hi${n}, ${F.event} is full, but you're number ${F.rang_liste_attente} on the waiting list. We'll message you as soon as a spot opens up. — ${F.ecole}`],
+  }[F.cas] || [`Bonjour${n}, merci ! — ${F.ecole}`, `Hi${n}, thanks! — ${F.ecole}`];
+  return m[en ? 1 : 0];
+}
+
+// ---------- Instagram : le code choisit les vidéos, l'IA écrit les textes ----------
+// Une vidéo est gardée si TOUTES les personnes reconnaissables ont dit oui (image_ok) à leur inscription.
+function cSelection(medias, ev, inscs, RC) {
+  const ok = new Set(), non = new Set();
+  inscs.filter(i => i.event === ev.event).forEach(i => (aYes(i.image_ok) ? ok : non).add(String(i.nom).toLowerCase()));
+  const retenus = [], exclus = [];
+  for (const m of medias.filter(x => x.event === ev.event)) {
+    const P = /non reconnaissable/i.test(m.personnes) ? [] : String(m.personnes || '').split(/[,;&]| et /).map(s => s.trim()).filter(Boolean);
+    const refus = P.filter(p => non.has(p.toLowerCase())), inconnus = P.filter(p => !ok.has(p.toLowerCase()) && !non.has(p.toLowerCase()));
+    if (refus.length) exclus.push({...m, pourquoi: `${refus.join(', ')} a refusé d'être publié(e)`});
+    else if (inconnus.length) exclus.push({...m, pourquoi: `accord de ${inconnus.join(', ')} inconnu : à demander avant de publier`});
+    else retenus.push({...m, prenoms: P});
+  }
+  const ordre = {ouverture: 0, action: 1, fin: 2};
+  const prio = m => (aYes(m.coup_de_coeur) ? 0 : 1);
+  const story = retenus.slice().sort((a, b) => (ordre[a.moment] ?? 1) - (ordre[b.moment] ?? 1) || prio(a) - prio(b)).slice(0, RC.insta.story_clips_max)
+    .map(m => ({...m, garder: Math.min(aNum(m.duree_s) || RC.insta.story_clip_s, RC.insta.story_clip_s)}));
+  const act = m => (ordre[m.moment] === 1 ? 0 : 1);
+  const best = retenus.slice().sort((a, b) => prio(a) - prio(b) || act(a) - act(b)).slice(0, RC.insta.reel_clips_max);
+  const part = Math.floor(RC.insta.reel_total_s / Math.max(best.length, 1));
+  const reel = best.sort((a, b) => (ordre[a.moment] ?? 1) - (ordre[b.moment] ?? 1)).map(m => ({...m, garder: Math.min(aNum(m.duree_s) || part, part)}));
+  return {story, reel, exclus};
+}
+const cHashtags = (RC, ev) => [...RC.hashtags_ecole, ...((cType(RC, ev.type) || {}).hashtags || [])].join(' ');
+// Story le soir même (ou ce soir si la session est passée), reel le lendemain midi.
+function cCreneauxPub(RC, today, now) {
+  const h = s => +s.slice(0, 2) * 60 + +s.slice(3), n = (now || new Date()), mins = n.getHours() * 60 + n.getMinutes();
+  const story = mins < h(RC.insta.story_heure) ? aIso(today) : aIso(new Date(today.getTime() + A_DAY));
+  return {story: {date: story, heure: RC.insta.story_heure}, reel: {date: aIso(new Date(aDate(story).getTime() + A_DAY)), heure: RC.insta.post_heure}};
+}
+
+function cFaitsInsta(RC, ev, sel, etatPasse) {
+  return {ecole: RC.ecole, compte: RC.instagram, event: ev.titre, type: (cType(RC, ev.type) || {}).nom, quand: aFrLong(ev.date), lieu: RC.lieu,
+    vent: etatPasse && etatPasse.vent ? `${etatPasse.vent.nds} nds ${etatPasse.vent.dir}` : '',
+    prenoms_autorises: [...new Set(sel.story.concat(sel.reel).flatMap(m => m.prenoms))],
+    clips: sel.story.map(m => ({media: m.media, ce_quon_voit: m.description, secondes: m.garder})),
+    prochain_event: ''};
+}
+function cPromptInsta(F) {
+  return `Tu es "Le Capitaine", qui prépare l'Instagram de l'école ${F.ecole} (${F.compte}, Guadeloupe).
+Les vidéos de la session sont déjà choisies et dans l'ordre. Écris :
+1. "story" : pour CHAQUE clip, un texte à poser sur la vidéo, 6 mots maximum, en français, avec au plus un emoji.
+2. "legende" : la légende du reel, en français puis en anglais (deux courts paragraphes, 60 mots maximum en tout), sans hashtag.
+Ne nomme QUE les prénoms de "prenoms_autorises" (ou personne). N'invente aucun chiffre, aucun lieu, aucun fait absent des FAITS.
+FAITS : ${JSON.stringify(F)}
+Réponds UNIQUEMENT avec un objet JSON : {"story":[{"media":"V-01","texte":""}],"legende":""}`;
+}
+function cNormInsta(j, F) {
+  j = j || {};
+  const T = new Map((Array.isArray(j.story) ? j.story : []).map(s => [String(s.media), String(s.texte || '').slice(0, 60)]));
+  return {story: F.clips.map(c => ({media: c.media, texte: T.get(c.media) || ''})), legende: String(j.legende || '').slice(0, 900)};
+}
+function cInstaType(F) {
+  const T = {ouverture: 'C\'est parti 🪁', fin: 'Mission accomplie 🌴'};
+  return {story: F.clips.map((c, k) => ({media: c.media, texte: k === 0 ? T.ouverture : k === F.clips.length - 1 ? T.fin : ''})),
+    legende: `${F.event}, ${F.quand}${F.vent ? ', ' + F.vent : ''}. Merci à tous les riders !\n\n${F.type} from ${F.lieu}${F.vent ? ', ' + F.vent : ''}. Thanks to all the riders!`};
+}
+
+// Story d'annonce pour un event pas assez rempli (relance).
+function cPromptRelance(RC, ev, rel) {
+  return `Tu es "Le Capitaine", qui prépare l'Instagram de l'école ${RC.ecole} (${RC.instagram}, Guadeloupe).
+Écris le texte d'une story d'annonce pour cet event : 2 lignes courtes en français + 1 ligne en anglais, 25 mots maximum en tout, au plus 2 emojis, avec le nombre de places restantes. Pas de hashtag, pas de lien (le lien est ajouté en sticker).
+FAITS : ${JSON.stringify({event: ev.titre, quand: aFrLong(ev.date) + ' ' + (ev.horaire || ''), places_restantes: rel.libres, prix: ev.prix + ' €', rdv: ev.rdv, niveau: (cType(RC, ev.type) || {}).niveau_min})}
+Réponds UNIQUEMENT avec le texte de la story.`;
+}
+
+const DEMO = {"capitaine": {"_note": "Base EVENTS de la démo Maximum Kite — données FICTIVES (events, riders, messages, vidéos). Règles du Capitaine, Events, Inscriptions, Annonces, Médias, Publications. Le vent est lu dans la base Réservations, les moniteurs pris par les cours aussi ; le matos de l'école dans la base Matos. Dates relatives : j = 0 aujourd'hui.", "regles": {"ecole": "Maximum Kite", "lieu": "marina du Gosier", "instagram": "@maximumkite", "niveaux": ["débutant", "initié", "autonome", "confirmé"], "types": [{"code": "downwind", "nom": "Downwind", "niveau_min": "autonome", "vent_min": 15, "vent_max": 25, "directions": ["E", "ENE", "ESE", "NE"], "riders_par_moniteur": 4, "min_inscrits": 4, "bateau": true, "matos_ecole": ["Voile kite"], "hashtags": ["#downwind", "#kitesurf"]}, {"code": "clinic-wing", "nom": "Clinic wingfoil", "niveau_min": "initié", "vent_min": 12, "vent_max": 22, "directions": [], "riders_par_moniteur": 4, "min_inscrits": 2, "bateau": false, "matos_ecole": ["Aile wing", "Planche wingfoil", "Foil"], "hashtags": ["#wingfoil", "#wingfoiling"]}, {"code": "sunset", "nom": "Session coucher de soleil", "niveau_min": "autonome", "vent_min": 12, "vent_max": 25, "directions": [], "riders_par_moniteur": 6, "min_inscrits": 3, "bateau": false, "matos_ecole": ["Voile kite"], "hashtags": ["#sunsetsession", "#kitesurf"]}], "marge_vent_nds": 2, "relance": {"jours_avant": 7, "remplissage_pct": 50}, "liste_attente_delai_h": 12, "hashtags_ecole": ["#maximumkite", "#guadeloupe", "#legosier", "#kitesurfguadeloupe"], "insta": {"story_heure": "19:00", "post_heure": "12:00", "story_clips_max": 5, "story_clip_s": 15, "reel_clips_max": 4, "reel_total_s": 30}, "lien_inscription": "https://exemple-inscription.fr/maximum-kite/events", "lien_paiement": "https://exemple-paiement.fr/maximum-kite"}, "events": [{"event": "E-00", "j": -2, "creneau": "midi", "horaire": "11h30–14h00", "type": "downwind", "titre": "Downwind Gosier → Sainte-Anne", "places": 8, "prix": 45, "rdv": "ponton de la marina, 11h", "statut": "Terminé", "decision": "Go", "report": ""}, {"event": "E-01", "j": 1, "creneau": "midi", "horaire": "11h30–14h00", "type": "downwind", "titre": "Downwind Gosier → Sainte-Anne", "places": 8, "prix": 45, "rdv": "ponton de la marina, 11h", "statut": "Complet", "decision": "", "report": ""}, {"event": "E-02", "j": 2, "creneau": "matin", "horaire": "9h00–11h00", "type": "clinic-wing", "titre": "Clinic wingfoil : premiers vols", "places": 4, "prix": 60, "rdv": "cabane de l'école, 8h45", "statut": "Ouvert", "decision": "", "report": ""}, {"event": "E-03", "j": 5, "creneau": "aprem", "horaire": "16h00–18h00", "type": "sunset", "titre": "Session coucher de soleil + accras", "places": 12, "prix": 20, "rdv": "plage de la marina, 15h45", "statut": "Ouvert", "decision": "", "report": ""}], "inscriptions": [{"insc": "I-001", "event": "E-00", "recu_j": -9, "canal": "Instagram", "contact": "@lea.rides", "nom": "Léa", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-002", "event": "E-00", "recu_j": -8, "canal": "Email", "contact": "hugo.m@example.fr", "nom": "Hugo", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-003", "event": "E-00", "recu_j": -8, "canal": "Instagram", "contact": "@karim.kite", "nom": "Karim", "langue": "fr", "nb": 1, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "non", "statut": "Inscrit"}, {"insc": "I-004", "event": "E-00", "recu_j": -6, "canal": "Instagram", "contact": "@sophie.sail", "nom": "Sophie", "langue": "en", "nb": 2, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-010", "event": "E-01", "recu_j": -10, "canal": "Instagram", "contact": "@lea.rides", "nom": "Léa", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-011", "event": "E-01", "recu_j": -9, "canal": "Email", "contact": "marc.t@example.fr", "nom": "Marc", "langue": "fr", "nb": 2, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-012", "event": "E-01", "recu_j": -7, "canal": "Instagram", "contact": "@jonas.kites", "nom": "Jonas", "langue": "de", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-013", "event": "E-01", "recu_j": -6, "canal": "Instagram", "contact": "@karim.kite", "nom": "Karim", "langue": "fr", "nb": 1, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "non", "statut": "Inscrit"}, {"insc": "I-014", "event": "E-01", "recu_j": -5, "canal": "Email", "contact": "nadia.p@example.fr", "nom": "Nadia", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-015", "event": "E-01", "recu_j": -4, "canal": "Instagram", "contact": "@emma.windy", "nom": "Emma", "langue": "en", "nb": 2, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-016", "event": "E-01", "recu_j": -2, "canal": "Instagram", "contact": "@yann.gwada", "nom": "Yann", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Liste d'attente"}, {"insc": "I-017", "event": "E-01", "recu_j": -1, "canal": "Email", "contact": "lucia.r@example.es", "nom": "Lucía", "langue": "es", "nb": 1, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "oui", "statut": "Liste d'attente"}, {"insc": "I-020", "event": "E-02", "recu_j": -3, "canal": "Email", "contact": "claire.d@example.fr", "nom": "Claire", "langue": "fr", "nb": 1, "niveau": "initié", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-021", "event": "E-02", "recu_j": -2, "canal": "Instagram", "contact": "@tomsarah.travels", "nom": "Sarah", "langue": "en", "nb": 1, "niveau": "initié", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-030", "event": "E-03", "recu_j": -4, "canal": "Instagram", "contact": "@lea.rides", "nom": "Léa", "langue": "fr", "nb": 1, "niveau": "autonome", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-031", "event": "E-03", "recu_j": -3, "canal": "Email", "contact": "marc.t@example.fr", "nom": "Marc", "langue": "fr", "nb": 2, "niveau": "confirmé", "matos_perso": "oui", "image_ok": "oui", "statut": "Inscrit"}, {"insc": "I-032", "event": "E-03", "recu_j": -1, "canal": "Instagram", "contact": "@jonas.kites", "nom": "Jonas", "langue": "de", "nb": 1, "niveau": "autonome", "matos_perso": "non", "image_ok": "oui", "statut": "Inscrit"}], "messages_entrants": [{"insc": "I-101", "recu_min": 25, "canal": "Instagram", "contact": "@mathis.foil", "message": "Salut ! Je suis chaud pour la session coucher de soleil 🌅 Je ride en autonomie depuis 2 ans, j'ai mon matos. On peut être 2 avec ma copine (elle aussi autonome) ? Et vous filmez ? ça me dérange pas d'être sur insta"}, {"insc": "I-102", "recu_min": 70, "canal": "Email", "contact": "anouk.devries@example.nl", "message": "Hello, I saw your downwind tomorrow on Instagram. I'm an independent rider (3 seasons in Tarifa) but I don't travel with my kite. Can I rent one and join? Please don't post videos of me, thanks!"}, {"insc": "I-103", "recu_min": 140, "canal": "Instagram", "contact": "@celine.971", "message": "Bonjour, j'ai fait 2 cours d'initiation de kite cet été, est-ce que je peux venir au downwind ?"}], "annonces": [{"annonce": "A-001", "j": -3, "event": "E-00", "insc": "I-001", "canal": "Instagram", "contact": "@lea.rides", "type": "Go de la veille", "texte": "C'est GO pour Downwind Gosier → Sainte-Anne demain (11h30–14h00) ! RDV ponton de la marina, 11h. Vent prévu 18 nds E. Pense crème solaire et eau. À demain sur l'eau ! — Maximum Kite", "statut": "Envoi simulé"}], "medias": [{"media": "V-01", "j": -2, "event": "E-00", "fichier": "downwind_depart_plage.mp4", "duree_s": 22, "personnes": "non reconnaissable", "moment": "ouverture", "description": "Départ du groupe depuis la plage, vu du bateau", "coup_de_coeur": "non"}, {"media": "V-02", "j": -2, "event": "E-00", "fichier": "lea_saut.mp4", "duree_s": 9, "personnes": "Léa", "moment": "action", "description": "Saut de Léa devant le bateau", "coup_de_coeur": "oui"}, {"media": "V-03", "j": -2, "event": "E-00", "fichier": "karim_slalom.mp4", "duree_s": 14, "personnes": "Karim", "moment": "action", "description": "Karim en slalom autour du bateau", "coup_de_coeur": "oui"}, {"media": "V-04", "j": -2, "event": "E-00", "fichier": "lineup_ilet.mp4", "duree_s": 18, "personnes": "non reconnaissable", "moment": "action", "description": "Les 6 voiles en ligne devant l'îlet du Gosier", "coup_de_coeur": "oui"}, {"media": "V-05", "j": -2, "event": "E-00", "fichier": "hugo_chute.mp4", "duree_s": 6, "personnes": "Hugo", "moment": "action", "description": "Hugo rate son jibe, éclat de rire", "coup_de_coeur": "non"}, {"media": "V-06", "j": -2, "event": "E-00", "fichier": "arrivee_ti_punch.mp4", "duree_s": 12, "personnes": "Léa, Sophie, Hugo", "moment": "fin", "description": "Arrivée à Sainte-Anne, voiles au sol et sourires", "coup_de_coeur": "non"}], "publications": []}, "accueil": {"_note": "Base RÉSERVATIONS de la démo Maximum Kite — données FICTIVES (clients, messages, tarifs, vent). Règles de l'école, Vent, Demandes, Réservations, Messages. Le matos réservé est désigné par son id → base Matos. Dates relatives : j = 0 aujourd'hui.", "regles": {"ecole": "Maximum Kite", "lieu": "marina du Gosier", "moniteurs": ["Théo", "Inès"], "creneaux": [{"code": "matin", "label": "9h00–11h00", "debut": "09:00", "fin": "11:00"}, {"code": "midi", "label": "11h30–13h30", "debut": "11:30", "fin": "13:30"}, {"code": "aprem", "label": "14h30–16h30", "debut": "14:30", "fin": "16:30"}], "offres": [{"code": "kite-init", "nom": "Initiation kite", "duree_h": 2, "prix": 130, "max_eleves": 2, "age_min": 12, "poids_min": 40, "vent_min": 12, "vent_max": 25, "matos": [{"categorie": "Voile kite", "regle": "kite"}]}, {"code": "kite-perf", "nom": "Perfectionnement kite", "duree_h": 2, "prix": 120, "max_eleves": 2, "age_min": 12, "poids_min": 40, "vent_min": 12, "vent_max": 25, "matos": [{"categorie": "Voile kite", "regle": "kite"}, {"categorie": "Planche twintip", "regle": "twintip"}]}, {"code": "wing-init", "nom": "Initiation wingfoil", "duree_h": 2, "prix": 120, "max_eleves": 2, "age_min": 10, "poids_min": 30, "vent_min": 12, "vent_max": 22, "matos": [{"categorie": "Aile wing", "regle": "wing"}, {"categorie": "Planche wingfoil", "regle": "volume"}, {"categorie": "Foil", "regle": "grand"}]}], "tailles": {"kite": [{"vent_max": 15, "par_poids": [[60, 9], [80, 12], [999, 12]]}, {"vent_max": 20, "par_poids": [[60, 7], [80, 9], [999, 12]]}, {"vent_max": 99, "par_poids": [[60, 7], [80, 7], [999, 9]]}], "wing": [{"vent_max": 15, "par_poids": [[70, 5], [999, 6]]}, {"vent_max": 20, "par_poids": [[70, 4.5], [999, 5]]}, {"vent_max": 99, "par_poids": [[999, 4.5]]}], "volume": [{"vent_max": 99, "par_poids": [[70, 140], [999, 170]]}], "twintip": [{"vent_max": 99, "par_poids": [[75, 141], [999, 145]]}], "poids_par_defaut": 70}, "acompte_pct": 30, "reduction": {"pct": 10, "prefixe": "MK10-", "validite_mois": 12}, "annulation": "Si le vent sort de la plage prévue, le cours est reporté ou l'acompte est remboursé.", "lien_avis": "https://g.page/r/LIEN-AVIS-A-FOURNIR", "lien_album_defaut": "https://photos.app.goo.gl/EXEMPLE-ALBUM", "lien_acompte": "https://exemple-paiement.fr/maximum-kite"}, "vent": [{"j": 0, "matin": 16, "midi": 18, "aprem": 19, "dir": "ENE"}, {"j": 1, "matin": 14, "midi": 17, "aprem": 18, "dir": "E"}, {"j": 2, "matin": 9, "midi": 11, "aprem": 13, "dir": "E"}, {"j": 3, "matin": 15, "midi": 18, "aprem": 20, "dir": "ENE"}, {"j": 4, "matin": 22, "midi": 26, "aprem": 28, "dir": "NE"}, {"j": 5, "matin": 17, "midi": 19, "aprem": 20, "dir": "E"}, {"j": 6, "matin": 13, "midi": 15, "aprem": 16, "dir": "ESE"}], "demandes": [{"id": "D-201", "recu_min": 12, "canal": "Instagram", "contact": "@lena.and.max", "langue": "en", "message": "Hi! We're in Guadeloupe until Saturday 🌴 My boyfriend and I would love to try kitesurfing for the first time. Would tomorrow afternoon work? I'm about 58 kg and he's 82 kg. How much is it?"}, {"id": "D-202", "recu_min": 47, "canal": "Email", "contact": "markus.weber@example.de", "langue": "de", "message": "Guten Tag, ich habe etwas Windsurf-Erfahrung und würde gern Wingfoil ausprobieren. Hätten Sie übermorgen Vormittag Zeit? Ich wiege 78 kg. Viele Grüße, Markus"}, {"id": "D-203", "recu_min": 95, "canal": "Instagram", "contact": "@sandrine_971", "langue": "fr", "message": "Bonjour ! Vous faites des cours de kite pour les enfants ? Mon fils a 10 ans, on est dispo ce week-end 😊"}, {"id": "D-204", "recu_min": 180, "canal": "Email", "contact": "j.morel@example.fr", "langue": "fr", "message": "Bonjour, kiteur confirmé de passage une semaine, est-ce que vous louez du matériel sans cours ? Merci, Julien"}], "reservations": [{"resa": "R-091", "j": -3, "creneau": "matin", "offre": "kite-perf", "client": "Hugo", "canal": "Email", "contact": "hugo.martin@exemple.fr", "langue": "fr", "nb": 1, "participants": "Hugo 78 kg", "moniteur": "Théo", "matos": "K-03", "prix_total": 120, "acompte": 36, "statut": "Terminé", "code": "MK10-HUGO"}, {"resa": "R-092", "j": -3, "creneau": "aprem", "offre": "wing-init", "client": "Léa", "canal": "Instagram", "contact": "@lea.surfnsun", "langue": "fr", "nb": 1, "participants": "Léa 62 kg", "moniteur": "Inès", "matos": "W-03, B-04, F-02", "prix_total": 120, "acompte": 36, "statut": "Terminé", "code": "MK10-LEA"}, {"resa": "R-095", "j": -2, "creneau": "midi", "offre": "kite-init", "client": "Nina & Paul", "canal": "Instagram", "contact": "@nina.paul.travel", "langue": "en", "nb": 2, "participants": "Nina 60 kg, Paul 75 kg", "moniteur": "Théo", "matos": "K-02, K-05", "prix_total": 260, "acompte": 78, "statut": "Terminé", "code": "MK10-NINA"}, {"resa": "R-098", "j": -1, "creneau": "midi", "offre": "kite-init", "client": "Ana", "canal": "Instagram", "contact": "@ana.viaja", "langue": "es", "nb": 1, "participants": "Ana 55 kg", "moniteur": "Théo", "matos": "K-01", "prix_total": 130, "acompte": 39, "statut": "Terminé", "code": "MK10-ANA"}, {"resa": "R-101", "j": 0, "creneau": "matin", "offre": "kite-init", "client": "Claire", "canal": "Email", "contact": "claire.d@example.fr", "langue": "fr", "nb": 1, "participants": "Claire 62 kg", "moniteur": "Théo", "matos": "K-02", "prix_total": 130, "acompte": 39, "statut": "Confirmé", "code": ""}, {"resa": "R-102", "j": 0, "creneau": "aprem", "offre": "wing-init", "client": "Tom & Sarah", "canal": "Instagram", "contact": "@tomsarah.travels", "langue": "en", "nb": 2, "participants": "Tom 80 kg · Sarah 60 kg", "moniteur": "Inès", "matos": "W-02,B-04,F-02,W-01,B-03,F-01", "prix_total": 240, "acompte": 72, "statut": "Confirmé", "code": ""}, {"resa": "R-103", "j": 1, "creneau": "aprem", "offre": "kite-init", "client": "Julien", "canal": "Email", "contact": "julien.b@example.fr", "langue": "fr", "nb": 1, "participants": "Julien 85 kg", "moniteur": "Théo", "matos": "K-05", "prix_total": 130, "acompte": 39, "statut": "Confirmé", "code": ""}, {"resa": "R-104", "j": 3, "creneau": "matin", "offre": "kite-perf", "client": "Paul", "canal": "Instagram", "contact": "@paul.rides", "langue": "fr", "nb": 1, "participants": "Paul 74 kg", "moniteur": "Inès", "matos": "K-05,B-01", "prix_total": 120, "acompte": 36, "statut": "Proposé", "code": ""}], "messages": [{"j": -1, "resa": "R-098", "canal": "Instagram", "contact": "@ana.viaja", "type": "Après le cours", "texte": "¡Gracias por la clase de hoy, Ana! Aquí tienes las fotos de tu sesión: https://photos.app.goo.gl/EXEMPLE-ALBUM. Si te gustó, ¿nos dejas una reseña en Google? https://g.page/r/LIEN-AVIS-A-FOURNIR. Para tu próxima sesión: −10 % con el código MK10-ANA (válido 12 meses). ¡Hasta pronto! — Maximum Kite", "statut": "Envoi simulé"}]}, "greeur": {"_note": "Base MATOS de la démo Maximum Kite — données FICTIVES. Parc et Dégâts (écrits par le Gréeur), Utilisations (écrites par l'Accueil après chaque cours, clé : resa → base Réservations). Dates des utilisations relatives : j = 0 aujourd'hui.", "hypotheses": {"duree_vie_ans": {"Voile kite": 3, "Aile wing": 3, "Planche twintip": 4, "Planche wingfoil": 5, "Foil": 5, "Harnais": 2, "Barre": 3}, "seuil_reparations_pct": 50, "surveiller_age_pct": 80, "surveiller_reparations_pct": 30, "surveiller_nb_degats_6_mois": 2, "revente_pct": 20}, "types_degat": ["Déchirure toile", "Boudin percé", "Bride / ligne", "Choc planche / délaminage", "Foil (mât, fuselage, ailes)", "Harnais (sangle, boucle)", "Autre"], "parc": [{"id": "K-01", "categorie": "Voile kite", "designation": "Voile kite 7 m", "date_achat": "2024-03-10", "prix_achat": 1400}, {"id": "K-02", "categorie": "Voile kite", "designation": "Voile kite 9 m", "date_achat": "2023-12-01", "prix_achat": 1500}, {"id": "K-03", "categorie": "Voile kite", "designation": "Voile kite 9 m", "date_achat": "2024-10-20", "prix_achat": 1550}, {"id": "K-04", "categorie": "Voile kite", "designation": "Voile kite 12 m", "date_achat": "2022-12-10", "prix_achat": 1700}, {"id": "K-05", "categorie": "Voile kite", "designation": "Voile kite 12 m", "date_achat": "2025-01-15", "prix_achat": 1800}, {"id": "W-01", "categorie": "Aile wing", "designation": "Aile wing 4,5 m", "date_achat": "2024-02-01", "prix_achat": 850}, {"id": "W-02", "categorie": "Aile wing", "designation": "Aile wing 5 m", "date_achat": "2024-02-01", "prix_achat": 900}, {"id": "W-03", "categorie": "Aile wing", "designation": "Aile wing 5 m", "date_achat": "2025-06-10", "prix_achat": 950}, {"id": "W-04", "categorie": "Aile wing", "designation": "Aile wing 6 m", "date_achat": "2023-12-20", "prix_achat": 950}, {"id": "B-01", "categorie": "Planche twintip", "designation": "Twintip 141 cm", "date_achat": "2022-11-01", "prix_achat": 550}, {"id": "B-02", "categorie": "Planche twintip", "designation": "Twintip 145 cm", "date_achat": "2024-11-05", "prix_achat": 600}, {"id": "B-03", "categorie": "Planche wingfoil", "designation": "Planche wingfoil 140 L", "date_achat": "2023-01-20", "prix_achat": 1200}, {"id": "B-04", "categorie": "Planche wingfoil", "designation": "Planche wingfoil 170 L", "date_achat": "2024-12-01", "prix_achat": 1300}, {"id": "F-01", "categorie": "Foil", "designation": "Foil 1800 cm²", "date_achat": "2023-01-20", "prix_achat": 1250}, {"id": "F-02", "categorie": "Foil", "designation": "Foil 2000 cm²", "date_achat": "2025-03-01", "prix_achat": 1350}, {"id": "H-01", "categorie": "Harnais", "designation": "Harnais taille M", "date_achat": "2025-04-10", "prix_achat": 230}, {"id": "H-02", "categorie": "Harnais", "designation": "Harnais taille L", "date_achat": "2023-10-05", "prix_achat": 230}, {"id": "BA-01", "categorie": "Barre", "designation": "Barre 22 m", "date_achat": "2024-03-10", "prix_achat": 520}], "degats": [{"date": "2025-02-10", "id": "K-02", "type": "Déchirure toile", "description": "Déchirure de 6 cm sur l'extrados", "gravite": "Moyenne", "cout": 120, "statut": "Réparé", "immobilise": false}, {"date": "2025-08-03", "id": "K-04", "type": "Boudin percé", "description": "Boudin d'attaque percé, valve à changer", "gravite": "Moyenne", "cout": 90, "statut": "Réparé", "immobilise": false}, {"date": "2025-11-20", "id": "W-04", "type": "Déchirure toile", "description": "Fenêtre fendue sur 4 cm", "gravite": "Légère", "cout": 60, "statut": "Réparé", "immobilise": false}, {"date": "2026-03-15", "id": "K-04", "type": "Déchirure toile", "description": "Déchirure de 15 cm au bord de fuite", "gravite": "Grave", "cout": 260, "statut": "Réparé", "immobilise": false}, {"date": "2026-04-08", "id": "K-01", "type": "Bride / ligne", "description": "Bride avant usée", "gravite": "Légère", "cout": 40, "statut": "Réparé", "immobilise": false}, {"date": "2026-05-12", "id": "B-03", "type": "Choc planche / délaminage", "description": "Choc sur le rail, début de délaminage", "gravite": "Moyenne", "cout": 150, "statut": "Réparé", "immobilise": false}, {"date": "2026-06-22", "id": "BA-01", "type": "Bride / ligne", "description": "Jeu de lignes usé, remplacé", "gravite": "Moyenne", "cout": 80, "statut": "Réparé", "immobilise": false}, {"date": "2026-07-30", "id": "F-01", "type": "Foil (mât, fuselage, ailes)", "description": "Vis du mât arrachée, filetage refait", "gravite": "Moyenne", "cout": 180, "statut": "Réparé", "immobilise": false}, {"date": "2026-09-02", "id": "K-04", "type": "Bride / ligne", "description": "Bride arrière cassée en session", "gravite": "Légère", "cout": 45, "statut": "Réparé", "immobilise": false}, {"date": "2026-10-28", "id": "W-04", "type": "Boudin percé", "description": "Boudin d'attaque percé après chute sur le récif", "gravite": "Moyenne", "cout": 110, "statut": "Chez le réparateur", "immobilise": true}], "utilisations": [{"j": -3, "resa": "R-091", "id": "K-03", "heures": 2, "client": "Hugo"}, {"j": -3, "resa": "R-092", "id": "W-03", "heures": 2, "client": "Léa"}, {"j": -3, "resa": "R-092", "id": "B-04", "heures": 2, "client": "Léa"}, {"j": -3, "resa": "R-092", "id": "F-02", "heures": 2, "client": "Léa"}, {"j": -2, "resa": "R-095", "id": "K-02", "heures": 2, "client": "Nina"}, {"j": -2, "resa": "R-095", "id": "K-05", "heures": 2, "client": "Nina"}, {"j": -1, "resa": "R-098", "id": "K-01", "heures": 2, "client": "Ana"}]}};
+const clone = o => JSON.parse(JSON.stringify(o));
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+const TODAY = (() => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; })();
+const J = j => aIso(new Date(TODAY.getTime() + j * A_DAY));
+const frD = s => { const d = aDate(s); return d ? d.toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'}) : s; };
+const LANGS = {fr: 'français', en: 'anglais', de: 'allemand', es: 'espagnol', it: 'italien', nl: 'néerlandais'};
+const pad = n => String(n).padStart(2, '0');
+const stamp = (d = new Date()) => `${aIso(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function fromDemo() {
+  const now = Date.now(), E = DEMO.capitaine;
+  return {
+    RC: clone(E.regles), R: clone(DEMO.accueil.regles), parc: clone(DEMO.greeur.parc), degats: clone(DEMO.greeur.degats),
+    vent: DEMO.accueil.vent.map(v => ({...v, date: J(v.j)})),
+    resas: DEMO.accueil.reservations.map(r => ({...r, date: J(r.j)})),
+    events: E.events.map(e => ({...e, date: J(e.j)})),
+    inscs: [...E.inscriptions.map(i => ({...i, recu: J(i.recu_j) + ' 10:00', message: '', reponse: '', proposition: ''})),
+      ...E.messages_entrants.map(m => ({insc: m.insc, recu: stamp(new Date(now - m.recu_min * 6e4)), event: '', canal: m.canal, contact: m.contact, nom: '', langue: '', nb: 1, niveau: '', matos_perso: '', image_ok: '', statut: 'Nouveau', message: m.message, reponse: '', proposition: ''}))],
+    ann: E.annonces.map(a => ({...a, date: J(a.j)})),
+    medias: E.medias.map(m => ({...m, date: J(m.j)})),
+    pubs: clone(E.publications),
+  };
+}
+let S = fromDemo(), cur = null, ig = null, flash = null, sample = null, mcp = null, downloads = null, src = 'demo';
+const ctx = () => ({RC: S.RC, R: S.R, inscs: S.inscs, vent: S.vent, resas: S.resas, parc: S.parc, degats: S.degats, today: TODAY});
+const ev = id => S.events.find(e => e.event === id);
+const tnom = code => (cType(S.RC, code) || {}).nom || code;
+const crLabel = c => (S.R.creneaux.find(x => x.code === c) || {}).label || c;
+const aVenir = () => S.events.filter(e => e.date >= J(0) && !/Termin|Annul/.test(e.statut)).sort((a, b) => a.date.localeCompare(b.date));
+const aDecider = () => aVenir().filter(e => !e.decision && e.date <= J(2));
+const sessionsAPublier = () => S.events.filter(e => /Termin/.test(e.statut) && S.medias.some(m => m.event === e.event) && !S.pubs.some(p => p.event === e.event && p.format !== 'Story annonce'));
+const ago = s => { const d = new Date(String(s).replace(' ', 'T')), m = Math.round((Date.now() - d) / 6e4); return isNaN(m) ? '' : m < 60 ? `il y a ${Math.max(m, 1)} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : frD(String(s).slice(0, 10)); };
+const stPill = s => /Inscrit|Go|Programm|Complet/.test(s) ? 's-OK' : /attente|proposée|Nouveau|Limite|À valider|compléter/.test(s) ? 's-surv' : /Désist|Refus|No-go|Annul|Réorient/.test(s) ? 's-remp' : 's-info';
+const annId = () => 'A-' + String(Math.max(0, ...S.ann.map(a => parseInt(String(a.annonce).replace(/\D/g, '')) || 0)) + 1).padStart(3, '0');
+const ckList = L => `<ul class="checks">${L.map(x => `<li><span class="${x.c}">${x.c === 'y' ? '✓' : x.c === 'w' ? '!' : '✗'}</span><span>${esc(x.t)}</span></li>`).join('')}</ul>`;
+
+/* ---------- rendu ---------- */
+function render() {
+  const nouv = S.inscs.filter(i => i.statut === 'Nouveau'), dec = aDecider(), prop = S.inscs.filter(i => i.statut === 'Place proposée');
+  const rel = aVenir().filter(e => cARelancer(e, ctx()) && !S.pubs.some(p => p.event === e.event && p.format === 'Story annonce')), pub = sessionsAPublier();
+  $('stats').innerHTML = [[nouv.length, 'demande(s) d\'inscription'], [dec.length, 'go / no-go à décider'], [prop.length + rel.length, 'place(s) libérée(s) ou relance(s)'], [pub.length, 'session(s) à publier']].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  const T = [];
+  nouv.forEach(i => T.push(['s-surv', i.canal, i.contact, i.message.slice(0, 70) + (i.message.length > 70 ? '…' : ''), `<button class="sm" data-open="${esc(i.insc)}">Traiter</button>`]));
+  dec.forEach(e => { const s = cEtat(e, ctx()); T.push([stPill(s.reco), 'Go / no-go', `${e.titre} · ${frD(e.date)}`, `Conseil : ${s.reco}${s.bloquant.length ? ' (' + s.bloquant[0] + ')' : ''}. La décision est la tienne.`, `<button class="sm" data-decide="${esc(e.event)}">Décider</button>`]); });
+  prop.forEach(i => T.push(['s-surv', 'Place proposée', `${i.nom} · ${ev(i.event)?.titre || i.event}`, `Il a ${S.RC.liste_attente_delai_h} h pour confirmer.`, `<button class="sm" data-confirm="${esc(i.insc)}">Il confirme</button>`]));
+  rel.forEach(e => { const r = cARelancer(e, ctx()); T.push(['s-surv', 'Relance', `${e.titre} · ${frD(e.date)}`, `${r.pct} % rempli à ${r.jours} jour(s) : ${r.libres} places libres.`, `<button class="sm" data-relance="${esc(e.event)}">Préparer</button>`]); });
+  S.pubs.filter(p => p.statut === 'À valider').forEach(p => T.push(['s-surv', 'Instagram', `${p.format} · ${ev(p.event)?.titre || p.event}`, `Préparé par n8n pour le ${frD(p.date)} à ${p.heure} : à relire.`, `<button class="sm" data-pubok="${esc(p.pub)}">Valider</button>`]));
+  pub.forEach(e => T.push(['s-info', 'Instagram', `${e.titre} · ${frD(e.date)}`, `${S.medias.filter(m => m.event === e.event).length} vidéo(s) déposée(s) : story et reel à préparer.`, `<button class="sm" data-insta="${esc(e.event)}">Préparer</button>`]));
+  if (!T.length) T.push(['s-OK', 'Tout est à jour', 'Rien à traiter', 'Les demandes et décisions arriveront ici.', '']);
+  $('todo').innerHTML = T.map(([c, l, t, w, b]) => `<li><span class="pill ${c}">${esc(l)}</span><span><b>${esc(t)}</b><span class="why">${esc(w)}</span></span>${b || '<span></span>'}</li>`).join('');
+
+  const inbox = S.inscs.filter(i => i.message).sort((a, b) => (a.statut !== 'Nouveau') - (b.statut !== 'Nouveau') || String(b.recu).localeCompare(String(a.recu)));
+  $('inbox').innerHTML = inbox.map(i => `<li class="${cur && cur.id === i.insc ? 'sel' : ''}"><span><span class="row" style="gap:6px"><span class="pill ${i.canal === 'Email' ? 's-info' : 's-surv'}">${esc(i.canal)}</span><b>${esc(i.contact)}</b><span class="why">${esc(ago(i.recu))}</span>${i.statut !== 'Nouveau' ? `<span class="pill ${stPill(i.statut)}">${esc(i.statut)}</span>` : i.reponse ? '<span class="pill s-info">Réponse préparée par n8n</span>' : ''}</span><span class="ex">${esc(i.message)}</span></span><button class="sm${i.statut === 'Nouveau' ? ' main' : ''}" data-open="${esc(i.insc)}">${i.statut === 'Nouveau' ? 'Traiter' : 'Revoir'}</button></li>`).join('') || '<li>Aucune demande.</li>';
+  renderEvents(); renderInsc(); renderInsta(); renderAnn(); renderRegles();
+}
+
+function renderEvents() {
+  $('evs').innerHTML = aVenir().map(e => {
+    const P = cPlaces(e, S.inscs), s = cEtat(e, ctx()), pct = Math.min(100, Math.round(P.pris / (aNum(e.places) || 1) * 100)), r = cARelancer(e, ctx());
+    const dec = e.decision ? `<span class="pill ${stPill(e.decision)}">Décision : ${esc(e.decision)}</span>` : `<span class="pill ${stPill(s.reco)}">Conseil : ${esc(s.reco)}</span>`;
+    return `<article class="ev${flash === e.event ? ' sel' : ''}"><div class="row" style="justify-content:space-between"><h3>${esc(e.titre)}</h3>${dec}</div>
+<div class="meta">${esc(frD(e.date))} · ${esc(e.horaire)} · ${esc(tnom(e.type))} · ${eur(aNum(e.prix) || 0)} · ${esc(e.event)}${e.report ? ' · ' + esc(e.report) : ''}</div>
+<div class="fill${P.libres ? '' : ' full'}"><i style="width:${pct}%"></i></div>
+<div class="meta"><b>${P.pris} / ${esc(e.places)}</b> places${P.attente.length ? ` · ${P.attente.length} en liste d'attente` : ''}${r ? ` · <span style="color:var(--warn)">${r.pct} % à J-${r.jours} : relance conseillée</span>` : ''}</div>
+${ckList(s.checks)}${s.report ? `<p class="why" style="margin:6px 0 0">Report possible : ${esc(aFrLong(s.report.date))}, ${esc(s.report.label)} (${s.report.vent.nds} nds ${esc(s.report.vent.dir)}).</p>` : ''}
+<div class="row" style="margin-top:10px;gap:8px">${e.decision ? '' : `<button class="sm main" data-decide="${esc(e.event)}">Décider go / no-go</button>`}${r ? `<button class="sm" data-relance="${esc(e.event)}">Relancer</button>` : ''}<button class="sm" data-list="${esc(e.event)}">Inscrits</button></div></article>`;
+  }).join('') || '<p>Aucun event à venir.</p>';
+}
+
+function renderInsc() {
+  const sel = $('f-ev'), v = sel.value;
+  sel.innerHTML = `<option value="">Tous</option>` + S.events.slice().sort((a, b) => a.date.localeCompare(b.date)).map(e => `<option value="${esc(e.event)}"${e.event === v ? ' selected' : ''}>${esc(frD(e.date) + ' · ' + e.titre)}</option>`).join('');
+  const L = S.inscs.filter(i => i.event && i.statut !== 'Nouveau' && (!sel.value || i.event === sel.value)).sort((a, b) => (ev(a.event)?.date || '').localeCompare(ev(b.event)?.date || '') || String(a.recu).localeCompare(String(b.recu)));
+  $('tb-insc').innerHTML = L.map(i => { const e = ev(i.event), att = e ? cPlaces(e, S.inscs).attente : [], rang = att.indexOf(i) + 1, futur = e && e.date >= J(0) && !/Termin|Annul/.test(e.statut);
+    const act = !futur ? '' : i.statut === 'Inscrit' ? `<button class="sm" data-desist="${esc(i.insc)}">Se désiste</button>` : i.statut === 'Place proposée' ? `<button class="sm main" data-confirm="${esc(i.insc)}">Il confirme</button> <button class="sm" data-desist="${esc(i.insc)}">Pas de réponse</button>` : i.statut === "Liste d'attente" ? `<button class="sm" data-desist="${esc(i.insc)}">Retirer</button>` : '';
+    return `<tr${flash === i.insc ? ' class="flash"' : ''}><td><b>${esc(i.nom)}</b><div class="why">${esc(i.canal)} · ${esc(i.contact)} · ${esc(LANGS[i.langue] || i.langue)}</div></td><td>${esc(e ? e.titre : i.event)}<div class="why">${esc(e ? frD(e.date) : '')}</div></td><td class="n">${esc(i.nb)}</td><td>${esc(i.niveau)}</td><td>${aYes(i.matos_perso) ? 'le sien' : i.matos_perso ? 'école' : '?'}</td><td>${aYes(i.image_ok) ? '<span class="pill s-OK">oui</span>' : i.image_ok ? '<span class="pill s-remp">non</span>' : '<span class="pill s-surv">à demander</span>'}</td><td><span class="pill ${stPill(i.statut)}">${esc(i.statut)}${rang ? ' n°' + rang : ''}</span><div class="row" style="margin-top:6px;gap:6px">${act}</div></td></tr>`; }).join('') || '<tr><td colspan="7">Aucune inscription.</td></tr>';
+}
+
+function renderInsta() {
+  const sess = S.events.filter(e => S.medias.some(m => m.event === e.event)).sort((a, b) => b.date.localeCompare(a.date));
+  $('sessions').innerHTML = sess.map(e => { const sel = cSelection(S.medias, e, S.inscs, S.RC), no = new Map(sel.exclus.map(x => [x.media, x.pourquoi])), fait = S.pubs.some(p => p.event === e.event && p.format !== 'Story annonce');
+    return `<div class="panel" style="box-shadow:none;border:1.5px solid var(--line);margin-top:14px"><div class="row" style="justify-content:space-between"><h3>${esc(e.titre)} · ${esc(frD(e.date))}</h3>${fait ? '<span class="pill s-OK">Story et reel préparés</span>' : `<button class="sm main" data-insta="${esc(e.event)}">Préparer story et reel</button>`}</div>
+<div class="clips">${S.medias.filter(m => m.event === e.event).map(m => `<div class="clip${no.has(m.media) ? ' no' : ''}"><div class="th"><em>${esc(m.media)}</em><b>▶</b><span>${esc(m.duree_s)} s</span></div><div class="bd"><b>${esc(m.description)}</b><div class="why">${esc(m.personnes || '—')}${aYes(m.coup_de_coeur) ? ' · ♥ coup de cœur' : ''}</div>${no.has(m.media) ? `<span class="pill s-remp" style="margin-top:4px;white-space:normal">${esc(no.get(m.media))}</span>` : '<span class="pill s-OK" style="margin-top:4px">publiable</span>'}</div></div>`).join('')}</div>
+<details style="margin-top:10px"><summary class="why" style="cursor:pointer">Ajouter une vidéo (comme un moniteur)</summary><div class="grid3" style="margin-top:8px"><div><label>Ce qu'on voit</label><input data-nv="description" data-ev="${esc(e.event)}" placeholder="Ex. Léa passe sous l'îlet"></div><div><label>Qui (prénoms, ou « non reconnaissable »)</label><input data-nv="personnes" data-ev="${esc(e.event)}" value="non reconnaissable"></div><div><label>Durée (s)</label><input data-nv="duree_s" data-ev="${esc(e.event)}" type="number" min="1" value="10"></div></div><div class="row" style="margin-top:8px"><button class="sm" data-addclip="${esc(e.event)}">Ajouter</button></div></details></div>`; }).join('') || '<p>Aucune vidéo déposée.</p>';
+  $('tb-pub').innerHTML = S.pubs.slice().reverse().map(p => `<tr${flash === p.pub ? ' class="flash"' : ''}><td style="white-space:nowrap">${esc(frD(p.date))}<div class="why">${esc(p.heure)}</div></td><td><b>${esc(p.format)}</b></td><td>${esc(ev(p.event)?.titre || p.event)}</td><td style="white-space:pre-line">${esc(p.clips)}${p.textes ? '\n' + esc(p.textes) : ''}${p.legende ? `<div class="why" style="margin-top:4px">${esc(p.legende)}</div>` : ''}${p.hashtags ? `<div class="why">${esc(p.hashtags)}</div>` : ''}</td><td><span class="pill ${stPill(p.statut)}">${esc(p.statut)}</span>${p.statut === 'À valider' ? `<div style="margin-top:6px"><button class="sm main" data-pubok="${esc(p.pub)}">Valider</button></div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5">Rien de programmé.</td></tr>';
+}
+function renderAnn() {
+  $('tb-ann').innerHTML = S.ann.slice().reverse().map(a => `<tr${flash && (a.event === flash || a.insc === flash) ? ' class="flash"' : ''}><td style="white-space:nowrap">${esc(frD(a.date))}</td><td>${esc(a.contact)}<div class="why">${esc(a.canal)} · ${esc(ev(a.event)?.titre || a.event)}</div></td><td>${esc(a.type)}</td><td style="white-space:pre-line">${esc(a.texte)}</td><td><span class="pill s-info">${esc(a.statut)}</span></td></tr>`).join('') || '<tr><td colspan="5">Rien d\'envoyé.</td></tr>';
+}
+function renderRegles() {
+  const RC = S.RC;
+  $('tb-types').innerHTML = RC.types.map(t => `<tr><td><b>${esc(t.nom)}</b><div class="why">${t.bateau ? 'bateau de sécurité · ' : ''}matos prêté : ${esc(t.matos_ecole.join(', '))}</div></td><td>${esc(t.niveau_min)}</td><td class="n">${t.vent_min}</td><td class="n">${t.vent_max}</td><td>${esc(t.directions.join(', ') || 'toutes')}</td><td class="n">${t.riders_par_moniteur}</td><td class="n">${t.min_inscrits}</td></tr>`).join('');
+  $('rules').innerHTML = [
+    `<b>Inscription</b> : le niveau doit être au moins celui de l'event (${esc(RC.niveaux.join(' → '))}). S'il manque, le Capitaine le demande au lieu d'inscrire. S'il est trop bas, il propose des cours de perfectionnement (l'Accueil). Plus de place, ou plus de matos à prêter : liste d'attente, dans l'ordre d'arrivée.`,
+    `<b>Liste d'attente</b> : à un désistement, la place est proposée au premier, qui a ${RC.liste_attente_delai_h} h pour confirmer. Sans réponse, elle passe au suivant.`,
+    `<b>Go / no-go</b> : conseil la veille à 17h. Go si le vent prévu est dans la plage de l'event à plus de ${RC.marge_vent_nds} nds des limites, la direction bonne, assez de moniteurs (${esc(S.R.moniteurs.join(', '))}, moins ceux pris par un cours) et de matos à prêter. « Limite » si on est à moins de ${RC.marge_vent_nds} nds d'une limite. Sinon no-go, avec la première date de report qui tient sur 7 jours. <b>La décision reste la tienne.</b>`,
+    `<b>Messages go / no-go et place libérée</b> : modèles fixes (français, anglais, allemand, espagnol), envoyés dans la langue de chaque rider après ton clic. Pas d'IA : ils doivent être prévisibles.`,
+    `<b>Relance</b> : un event ouvert à moins de ${RC.relance.jours_avant} jours et rempli à moins de ${RC.relance.remplissage_pct} % déclenche une story d'annonce et un message aux riders déjà venus au bon niveau.`,
+    `<b>Vidéos</b> : une vidéo n'est publiable que si toutes les personnes reconnaissables ont dit oui à leur inscription. Accord inconnu = exclue jusqu'à réponse. Story : ${RC.insta.story_clips_max} clips max, ${RC.insta.story_clip_s} s chacun, publiée à ${esc(RC.insta.story_heure)}. Reel : ${RC.insta.reel_clips_max} clips, ${RC.insta.reel_total_s} s en tout, le lendemain à ${esc(RC.insta.post_heure)}.`,
+  ].map(t => `<li style="margin-bottom:8px">${t}</li>`).join('');
+}
+
+/* ---------- demande d'inscription ---------- */
+function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('pas de JSON'); return JSON.parse(t.slice(a, b + 1)); }
+const quick = {modelTier: 'quick', cache: false};
+
+async function openDemande(id) {
+  const i = S.inscs.find(x => x.insc === id); if (!i) return;
+  cur = {id, i, q: null, dec: null};
+  render(); $('toast').classList.add('hide');
+  const w = $('work'); w.classList.remove('hide');
+  w.innerHTML = `<div class="step"><h3><i>1</i>Le message</h3><p class="note" style="margin:6px 0">${esc(i.canal)} · ${esc(i.contact)} · ${esc(ago(i.recu))}</p><p class="bubble" style="margin:0">${esc(i.message)}</p>${i.proposition ? `<p class="note" style="margin:8px 0 0">Proposition de n8n : ${esc(i.proposition)}</p>` : ''}</div>
+<div class="step" id="w-q"><h3><i>2</i>Ce que le Capitaine a compris</h3><p class="note" id="w-ai">Lecture du message…</p></div>
+<div class="step hide" id="w-chk"></div><div class="step hide" id="w-rep"></div>`;
+  w.scrollIntoView({behavior: 'smooth', block: 'start'});
+  let j = null;
+  if (i.statut !== 'Nouveau') j = {langue: i.langue, nom: i.nom, event: i.event, nb: i.nb, niveau: i.niveau, matos_perso: i.matos_perso, image_ok: i.image_ok};
+  else if (sample) {
+    try { j = parseJSON((await sample(cPromptLecture(S.RC, S.events, TODAY, i.message), quick)).text); }
+    catch (e) { $('w-ai').textContent = e && e.code === 'rate_limited' ? 'Trop de demandes d\'un coup : complète la fiche à la main ou réessaie.' : 'Je n\'ai pas pu lire ce message : complète la fiche à la main.'; }
+  } else $('w-ai').textContent = 'Lecture IA indisponible dans cette vue : complète la fiche à la main.';
+  if (!cur || cur.id !== id) return;
+  cur.q = cNormLecture(j, i, S.RC, S.events);
+  qForm(j && i.statut === 'Nouveau' ? 'Lu par l\'IA. Corrige si besoin : la décision se met à jour.' : null);
+}
+
+function qForm(head) {
+  const q = cur.q, RC = S.RC, yn = (id, v, lab) => `<div><label for="${id}">${lab}</label><select id="${id}"><option value=""${!v ? ' selected' : ''}>Pas précisé</option><option value="oui"${v === 'oui' ? ' selected' : ''}>Oui</option><option value="non"${v === 'non' ? ' selected' : ''}>Non</option></select></div>`;
+  $('w-q').innerHTML = `<h3><i>2</i>Ce que le Capitaine a compris</h3>${head ? `<p class="note" style="margin:6px 0">${esc(head)}</p>` : ''}${q.resume ? `<p style="margin:6px 0">${esc(q.resume)}</p>` : ''}
+<div class="grid2" style="margin-top:8px">
+<div><label for="q-ev">Event</label><select id="q-ev"><option value="">Pas identifié (à l'équipe)</option>${S.events.filter(e => e.date >= J(0)).map(e => `<option value="${esc(e.event)}"${e.event === q.event ? ' selected' : ''}>${esc(frD(e.date) + ' · ' + e.titre)}</option>`).join('')}</select></div>
+<div><label for="q-nom">Prénom</label><input id="q-nom" value="${esc(q.nom)}"></div>
+<div><label for="q-nb">Personnes</label><input id="q-nb" type="number" min="1" max="4" value="${q.nb}"></div>
+<div><label for="q-niv">Niveau</label><select id="q-niv"><option value="">Pas précisé</option>${RC.niveaux.map(n => `<option${n === q.niveau ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+${yn('q-mat', q.matos_perso, 'Vient avec son matos')}${yn('q-img', q.image_ok, 'D\'accord pour être filmé(e)')}
+<div><label for="q-lang">Langue de la réponse</label><select id="q-lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${k === q.langue ? ' selected' : ''}>${v}</option>`).join('')}${LANGS[q.langue] ? '' : `<option value="${esc(q.langue)}" selected>${esc(q.langue)}</option>`}</select></div>
+</div>${q.question ? `<p class="toast" style="margin:12px 0 0">Autre question : ${esc(q.question)}</p>` : ''}`;
+  const sync = () => { q.event = $('q-ev').value; q.nom = $('q-nom').value.trim(); q.nb = Math.max(1, Math.round(aNum($('q-nb').value) || 1)); q.niveau = $('q-niv').value; q.matos_perso = $('q-mat').value; q.image_ok = $('q-img').value; q.langue = $('q-lang').value; decide(); };
+  $('w-q').oninput = sync; $('w-q').onchange = sync;
+  decide();
+}
+
+function decide() {
+  const q = cur.q, e = ev(q.event), box = $('w-chk'); box.classList.remove('hide');
+  // L'inscription qu'on traite ne compte pas dans les places (elle est encore « Nouveau » ou on la revoit).
+  const others = S.inscs.filter(x => x !== cur.i), d = cDecider(q, e, {...ctx(), inscs: others}); cur.dec = d;
+  const L = [];
+  if (!e) L.push({c: 'n', t: 'Event non identifié : réponse d\'attente, l\'équipe reprend'});
+  else {
+    const t = cType(S.RC, e.type), P = d.places;
+    if (d.cas === 'ferme') L.push({c: 'n', t: 'Event passé ou annulé'});
+    else {
+      L.push(!q.niveau ? {c: 'w', t: `Niveau non précisé : il faut « ${t.niveau_min} » au minimum, on le demande`} : d.cas === 'niveau' ? {c: 'n', t: d.notes[0]} : {c: 'y', t: `Niveau « ${q.niveau} » : OK (minimum « ${t.niveau_min} »)`});
+      if (P && d.cas !== 'niveau') L.push(P.libres >= q.nb ? {c: 'y', t: `${P.libres} place(s) libre(s) sur ${e.places}`} : {c: 'w', t: `Complet (${P.pris}/${e.places}) : liste d'attente, rang ${P.attente.length + 1}`});
+      d.notes.filter(n => /école/.test(n)).forEach(n => L.push({c: /plus assez/.test(n) ? 'n' : 'y', t: n}));
+      if (q.matos_perso === 'oui') L.push({c: 'y', t: 'Vient avec son matos'});
+      L.push(q.image_ok === 'oui' ? {c: 'y', t: 'D\'accord pour apparaître dans les vidéos'} : q.image_ok === 'non' ? {c: 'w', t: 'Refuse d\'être filmé(e) : ses vidéos ne seront jamais publiées'} : {c: 'w', t: 'Accord vidéo inconnu : demandé dans la réponse, ses vidéos restent exclues d\'ici là'});
+    }
+  }
+  const lab = {inscrit: ['Inscrit', 's-OK'], attente: ['Liste d\'attente', 's-surv'], niveau: ['Réorienté vers un cours', 's-remp'], inconnu_niveau: ['À compléter', 's-surv'], ferme: ['Refusé', 's-remp'], inconnu: ['À l\'équipe', 's-info']}[d.cas];
+  box.innerHTML = `<h3><i>3</i>Décision : places, niveau, matos, image</h3><p style="margin:6px 0">Résultat : <span class="pill ${lab[1]}">${esc(lab[0])}${d.rang ? ' n°' + d.rang : ''}</span></p>${ckList(L)}`;
+  reply();
+}
+
+let replyTimer = null, replyGen = 0;
+function reply() {
+  const box = $('w-rep'); box.classList.remove('hide');
+  if (!box.querySelector('#rep')) box.innerHTML = `<h3><i>4</i>Réponse proposée</h3><p class="note" id="rep-state" style="margin:6px 0"></p><label for="rep">Message à envoyer</label><textarea id="rep" style="min-height:140px"></textarea>
+<div class="row" style="margin-top:12px"><button class="sail" id="rep-ok">Valider : enregistrer et répondre</button><button id="rep-redo">Réécrire</button><button id="rep-close">Fermer</button></div>`;
+  $('rep-close').onclick = () => { $('work').classList.add('hide'); cur = null; render(); };
+  $('rep-redo').onclick = () => write(true);
+  $('rep-ok').onclick = validate;
+  clearTimeout(replyTimer); replyTimer = setTimeout(() => write(false), 800);
+}
+const facts = () => cFaits(S.RC, cur.q, ev(cur.q.event), cur.dec);
+async function write(force) {
+  const F = facts(), gen = ++replyGen, ta = $('rep'); if (!ta) return;
+  if (!force && cur.i.reponse && !cur.usedPrep) { cur.usedPrep = true; ta.value = cur.i.reponse; $('rep-state').textContent = cur.i.statut === 'Nouveau' ? 'Réponse préparée par n8n. « Réécrire » en propose une nouvelle.' : 'Réponse déjà envoyée.'; return; }
+  if (!sample) { ta.value = cReponseType(F); $('rep-state').textContent = 'Rédaction IA indisponible ici : réponse type (français ou anglais).'; return; }
+  $('rep-state').textContent = 'Le Capitaine rédige la réponse…'; ta.value = '';
+  try {
+    const r = await sample(cPromptReponse(F, cur.i.message), {cache: false, onText: ({text}) => { if (gen === replyGen) ta.value = text; }});
+    if (gen === replyGen) { ta.value = r.text.trim(); $('rep-state').textContent = 'Rédigé à partir de la décision ci-dessus. Tu peux retoucher avant de valider.'; }
+  } catch (e) { if (gen === replyGen) { ta.value = cReponseType(F); $('rep-state').textContent = e && e.code === 'rate_limited' ? 'Trop de demandes : réponse type à la place.' : 'Rédaction IA impossible cette fois : réponse type à la place.'; } }
+}
+async function validate() {
+  const q = cur.q, i = cur.i, d = cur.dec, txt = $('rep').value.trim();
+  if (!txt) { $('rep').focus(); return; }
+  const st = {inscrit: 'Inscrit', attente: "Liste d'attente", niveau: 'Réorienté vers un cours', inconnu_niveau: 'À compléter', ferme: 'Refusé', inconnu: 'À l\'équipe'}[d.cas];
+  Object.assign(i, {event: q.event, nom: q.nom, langue: q.langue, nb: q.nb, niveau: q.niveau, matos_perso: q.matos_perso, image_ok: q.image_ok, statut: st, reponse: txt});
+  const a = {annonce: annId(), date: J(0), event: q.event, insc: i.insc, canal: i.canal, contact: i.contact, type: 'Réponse à l\'inscription', texte: txt, statut: 'Envoi simulé'};
+  S.ann.push(a); flash = i.insc;
+  const e = ev(q.event); if (e) majStatutEvent(e);
+  cur = null; $('work').classList.add('hide'); render();
+  const t = $('toast'); t.classList.remove('hide');
+  t.innerHTML = `${esc(i.nom || i.contact)} : <b>${esc(st)}</b>${d.rang ? ' (n°' + d.rang + ')' : ''}${e ? ` pour ${esc(e.titre)}` : ''}. Réponse envoyée par ${esc(i.canal)} <span class="note">(envoi simulé : ${i.canal === 'Email' ? 'Gmail' : 'Instagram'} pas encore branché)</span>.`;
+  if (src === 'sheet') { await sheetRow('Inscriptions', i); await sheetRow('Annonces', a); if (e) await sheetRow('Events', e); }
+  showTab('insc');
+}
+function majStatutEvent(e) { if (/Termin|Annul/.test(e.statut)) return; e.statut = cPlaces(e, S.inscs).libres ? 'Ouvert' : 'Complet'; }
+
+/* ---------- liste d'attente ---------- */
+async function desist(id) {
+  const i = S.inscs.find(x => x.insc === id); if (!i) return;
+  const e = ev(i.event), etait = i.statut; i.statut = 'Désisté'; flash = id;
+  const touched = [i], msgs = [];
+  let promu = null;
+  if (e && etait !== "Liste d'attente") {
+    const P = cPlaces(e, S.inscs);
+    promu = P.attente.find(x => (aNum(x.nb) || 1) <= P.libres) || null;
+    if (promu) { promu.statut = 'Place proposée'; touched.push(promu); const a = {annonce: annId(), date: J(0), event: e.event, insc: promu.insc, canal: promu.canal, contact: promu.contact, type: 'Place libérée', texte: cMessage('place', S.RC, e, promu), statut: 'Envoi simulé'}; S.ann.push(a); msgs.push(a); }
+    majStatutEvent(e);
+  }
+  render();
+  const t = $('toast'); t.classList.remove('hide');
+  t.innerHTML = `${esc(i.nom)} : ${etait === 'Place proposée' ? 'pas de réponse, place retirée' : 'désisté(e)'}.` + (promu ? ` Place proposée à <b>${esc(promu.nom)}</b> (premier de la liste d'attente) : « ${esc(msgs[0].texte)} » <span class="note">(envoi simulé)</span>` : e && etait !== "Liste d'attente" ? ' Personne en liste d\'attente : la place est de nouveau ouverte.' : '');
+  if (src === 'sheet') { for (const x of touched) await sheetRow('Inscriptions', x); for (const a of msgs) await sheetRow('Annonces', a); if (e) await sheetRow('Events', e); }
+}
+async function confirmPlace(id) {
+  const i = S.inscs.find(x => x.insc === id); if (!i) return;
+  i.statut = 'Inscrit'; flash = id; const e = ev(i.event); if (e) majStatutEvent(e); render();
+  const t = $('toast'); t.classList.remove('hide'); t.innerHTML = `${esc(i.nom)} a confirmé : inscrit(e) pour ${esc(e ? e.titre : i.event)}.`;
+  if (src === 'sheet') { await sheetRow('Inscriptions', i); if (e) await sheetRow('Events', e); }
+}
+
+/* ---------- go / no-go ---------- */
+function openDecide(id) {
+  const e = ev(id); if (!e) return; showTab('events'); flash = id; renderEvents();
+  const s = cEtat(e, ctx()), P = cPlaces(e, S.inscs), box = $('ev-work');
+  const choix = [['Go', `Go : prévenir les ${P.inscrits.length} inscrit(s)`, s.reco !== 'No-go']];
+  if (s.report) choix.push(['Report', `No-go : reporter au ${aFrLong(s.report.date)}, ${s.report.label}`, s.reco === 'No-go']);
+  choix.push(['Annulé', 'No-go : annuler et rembourser', s.reco === 'No-go' && !s.report]);
+  box.innerHTML = `<div class="panel" style="margin-top:16px;box-shadow:none;border:1.5px solid var(--line)"><h3>Go / no-go · ${esc(e.titre)}, ${esc(aFrLong(e.date))}</h3>
+<p style="margin:8px 0">Conseil du Capitaine : <span class="pill ${stPill(s.reco)}">${esc(s.reco)}</span> <span class="why">Tu connais le spot : c'est toi qui tranches.</span></p>${ckList(s.checks)}
+${choix.map(([k, l, def], n) => `<label class="opt" style="font-weight:400;color:var(--ink);font-size:15px;margin-bottom:0"><input type="radio" name="dec" value="${k}"${def && !choix.slice(0, n).some(c => c[2]) ? ' checked' : ''}><span>${esc(l)}</span></label>`).join('')}
+<p class="why" id="d-prev" style="margin-top:12px"></p><div id="d-msgs"></div>
+<div class="row" style="margin-top:12px"><button class="sail" id="d-ok">Envoyer aux inscrits</button><button id="d-x">Fermer</button></div></div>`;
+  const msgs = () => { const k = (box.querySelector('input[name=dec]:checked') || {}).value || 'Go';
+    return P.inscrits.map(i => ({i, k, texte: k === 'Go' ? cMessage('go', S.RC, e, i, {vent: s.vent ? `${s.vent.nds} nds ${s.vent.dir}` : '?'}) : cMessage(k === 'Report' ? 'report' : 'annule', S.RC, e, i, {raison: cRaisonCode(s), report: s.report})})); };
+  const prev = () => { const M = msgs(); $('d-prev').textContent = `${M.length} message(s), chacun dans la langue du rider (modèles fixes, sans IA).`; $('d-msgs').innerHTML = M.slice(0, 3).map(m => `<p class="bubble out" style="margin:6px 0"><b>${esc(m.i.nom)}</b> (${esc(LANGS[m.i.langue] || m.i.langue)}) · ${esc(m.texte)}</p>`).join('') + (M.length > 3 ? `<p class="why">+ ${M.length - 3} autre(s)</p>` : ''); };
+  box.querySelectorAll('input[name=dec]').forEach(r => r.onchange = prev); prev();
+  $('d-x').onclick = () => { box.innerHTML = ''; };
+  $('d-ok').onclick = async () => {
+    const M = msgs(), k = M[0] ? M[0].k : ((box.querySelector('input[name=dec]:checked') || {}).value || 'Go'), avant = aFrLong(e.date);
+    const A = M.map(m => ({date: J(0), event: e.event, insc: m.i.insc, canal: m.i.canal, contact: m.i.contact, type: k === 'Go' ? 'Go de la veille' : k === 'Report' ? 'No-go : report' : 'No-go : annulation', texte: m.texte, statut: 'Envoi simulé'}));
+    A.forEach(a => { a.annonce = annId(); S.ann.push(a); });
+    if (k === 'Go') { e.decision = 'Go'; }
+    else if (k === 'Report') { e.report = `reporté du ${avant}`; e.date = s.report.date; e.creneau = s.report.creneau; e.horaire = s.report.label; e.decision = ''; majStatutEvent(e); }
+    else { e.decision = 'No-go'; e.statut = 'Annulé'; }
+    box.innerHTML = `<p class="toast">${k === 'Go' ? 'Go envoyé' : k === 'Report' ? `Reporté au ${esc(aFrLong(e.date))}, ${esc(e.horaire)}` : 'Event annulé, remboursement annoncé'} : ${A.length} message(s) <span class="note">(envoi simulé)</span>. Ils sont dans « Messages envoyés ».</p>`;
+    render();
+    if (src === 'sheet') { await sheetRow('Events', e); for (const a of A) await sheetRow('Annonces', a); }
+  };
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+/* ---------- relance ---------- */
+async function openRelance(id) {
+  const e = ev(id); if (!e) return; showTab('events'); flash = id; renderEvents();
+  const r = cARelancer(e, ctx()) || {libres: cPlaces(e, S.inscs).libres, pct: 0, jours: 0}, C = cCibles(e, ctx()), box = $('ev-work');
+  box.innerHTML = `<div class="panel" style="margin-top:16px;box-shadow:none;border:1.5px solid var(--line)"><h3>Relance · ${esc(e.titre)}, ${esc(aFrLong(e.date))}</h3>
+<p class="why">${r.pct} % rempli, ${r.libres} places libres. Deux leviers : une story d'annonce et un message aux riders qui ont le niveau.</p>
+<label for="rl-story" style="margin-top:10px">Texte de la story (lien d'inscription en sticker)</label><textarea id="rl-story" style="min-height:90px"></textarea><p class="note" id="rl-state"></p>
+<h3 style="margin-top:14px">Riders à prévenir (${C.length})</h3>
+${C.length ? C.map((c, n) => `<label class="opt" style="font-weight:400;color:var(--ink);font-size:15px;margin-bottom:0"><input type="checkbox" data-cible="${n}" checked><span><b>${esc(c.nom)}</b> · ${esc(c.contact)} <span class="why">${esc(c.pourquoi)}</span><div class="why">${esc(cMessage('relance', S.RC, e, c, {libres: r.libres}))}</div></span></label>`).join('') : '<p>Personne au bon niveau dans l\'historique.</p>'}
+<div class="row" style="margin-top:12px"><button class="sail" id="rl-ok">Programmer la story et envoyer</button><button id="rl-x">Fermer</button></div></div>`;
+  $('rl-x').onclick = () => { box.innerHTML = ''; };
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+  const type = `${e.titre} 🌅\nPlus que ${r.libres} places, ${aFrLong(e.date)}\n${r.libres} spots left, join us!`;
+  if (sample) { $('rl-state').textContent = 'Le Capitaine écrit la story…'; try { $('rl-story').value = (await sample(cPromptRelance(S.RC, e, r), {cache: false})).text.trim(); $('rl-state').textContent = 'Écrit par l\'IA à partir des faits de l\'event. Tu peux retoucher.'; } catch { $('rl-story').value = type; $('rl-state').textContent = 'Rédaction IA impossible : texte type.'; } }
+  else { $('rl-story').value = type; $('rl-state').textContent = 'Rédaction IA indisponible ici : texte type.'; }
+  $('rl-ok').onclick = async () => {
+    const pubs = cCreneauxPub(S.RC, TODAY), n = S.pubs.length + 1;
+    const p = {pub: 'P-' + pad(n), date: pubs.story.date, heure: pubs.story.heure, format: 'Story annonce', event: e.event, clips: 'Visuel de l\'event + sticker lien d\'inscription', textes: $('rl-story').value.trim(), legende: '', hashtags: '', statut: 'Programmée (simulé)'};
+    S.pubs.push(p); flash = e.event;
+    const A = C.filter((c, k) => (box.querySelector(`[data-cible="${k}"]`) || {}).checked).map(c => ({date: J(0), event: e.event, insc: '', canal: c.canal, contact: c.contact, type: 'Relance', texte: cMessage('relance', S.RC, e, c, {libres: r.libres}), statut: 'Envoi simulé'}));
+    A.forEach(a => { a.annonce = annId(); S.ann.push(a); });
+    box.innerHTML = `<p class="toast">Story programmée ${esc(frD(p.date))} à ${esc(p.heure)} et ${A.length} message(s) envoyés <span class="note">(simulé : Instagram pas encore branché)</span>.</p>`;
+    render();
+    if (src === 'sheet') { await sheetRow('Publications', p); for (const a of A) await sheetRow('Annonces', a); }
+  };
+}
+
+/* ---------- Instagram : story et reel ---------- */
+const mmss = s => `0:${pad(Math.round(s))}`;
+async function openInsta(id) {
+  const e = ev(id); if (!e) return; showTab('insta');
+  const sel = cSelection(S.medias, e, S.inscs, S.RC), venue = S.ann.find(a => a.event === e.event && /Go/.test(a.type));
+  const vent = venue && venue.texte.match(/(\d+) nds ([A-Z]+)/), F = cFaitsInsta(S.RC, e, sel, vent ? {vent: {nds: +vent[1], dir: vent[2]}} : null);
+  const pubs = cCreneauxPub(S.RC, TODAY), box = $('insta-work');
+  ig = {insta: e.event, sel, F, pubs};
+  box.innerHTML = `<div class="panel" style="margin-top:16px;box-shadow:none;border:1.5px solid var(--line)"><h3>Plan Instagram · ${esc(e.titre)}</h3>
+<p class="why">${sel.story.length} vidéo(s) gardée(s)${sel.exclus.length ? `, ${sel.exclus.length} écartée(s) : ${esc(sel.exclus.map(x => x.media + ' (' + x.pourquoi + ')').join(' ; '))}` : ''}.</p>
+<div class="step"><h3><i>1</i>Story · ${esc(frD(pubs.story.date))} à ${esc(pubs.story.heure)}</h3><p class="note" id="ig-state" style="margin:6px 0">Le Capitaine écrit les textes…</p>
+<ol class="seq">${sel.story.map((m, k) => `<li><i>${k + 1}</i><span><b>${esc(m.media)}</b> · ${esc(m.description)}<div class="why">garder ${mmss(0)}–${mmss(m.garder)}${aNum(m.duree_s) > m.garder ? ` sur ${m.duree_s} s` : ''}</div></span><input data-st="${esc(m.media)}" placeholder="Texte à l'écran" aria-label="Texte du clip ${esc(m.media)}"></li>`).join('')}</ol></div>
+<div class="step"><h3><i>2</i>Reel · ${esc(frD(pubs.reel.date))} à ${esc(pubs.reel.heure)}</h3><p class="why">${esc(sel.reel.map(m => `${m.media} (${m.garder} s)`).join(' → '))} · ${sel.reel.reduce((s, m) => s + m.garder, 0)} s en tout</p>
+<label for="ig-leg">Légende</label><textarea id="ig-leg" style="min-height:120px"></textarea><p class="why">${esc(cHashtags(S.RC, e))}</p></div>
+<div class="row" style="margin-top:12px"><button class="sail" id="ig-ok">Valider et programmer</button><button id="ig-redo">Réécrire</button><button id="ig-x">Fermer</button></div></div>`;
+  $('ig-x').onclick = () => { box.innerHTML = ''; ig = null; };
+  $('ig-redo').onclick = () => igWrite();
+  $('ig-ok').onclick = igValidate;
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+  igWrite();
+}
+async function igWrite() {
+  const F = ig.F, put = o => { o.story.forEach(s => { const el = document.querySelector(`[data-st="${s.media}"]`); if (el) el.value = s.texte; }); $('ig-leg').value = o.legende; };
+  if (!sample) { put(cInstaType(F)); $('ig-state').textContent = 'Rédaction IA indisponible ici : textes types.'; return; }
+  $('ig-state').textContent = 'Le Capitaine écrit les textes…';
+  try { const o = cNormInsta(parseJSON((await sample(cPromptInsta(F), {cache: false})).text), F); if (!o.legende) throw 0; put(o); $('ig-state').textContent = 'Textes écrits par l\'IA, uniquement avec les prénoms autorisés. Tu peux retoucher.'; }
+  catch { put(cInstaType(F)); $('ig-state').textContent = 'Rédaction IA impossible cette fois : textes types.'; }
+}
+async function igValidate() {
+  const {insta, sel, pubs} = ig, e = ev(insta), n = S.pubs.length;
+  const textes = sel.story.map(m => `${m.media} : ${(document.querySelector(`[data-st="${m.media}"]`) || {}).value || ''}`).join(' | ');
+  const P = [
+    {pub: 'P-' + pad(n + 1), date: pubs.story.date, heure: pubs.story.heure, format: 'Story', event: insta, clips: sel.story.map(m => `${m.media} ${mmss(0)}–${mmss(m.garder)}`).join(' → '), textes, legende: '', hashtags: '', statut: 'Programmée (simulé)'},
+    {pub: 'P-' + pad(n + 2), date: pubs.reel.date, heure: pubs.reel.heure, format: 'Reel', event: insta, clips: sel.reel.map(m => `${m.media} ${m.garder} s`).join(' → '), textes: '', legende: $('ig-leg').value.trim(), hashtags: cHashtags(S.RC, e), statut: 'Programmée (simulé)'},
+  ];
+  S.pubs.push(...P); flash = P[1].pub; ig = null;
+  $('insta-work').innerHTML = `<p class="toast">Story programmée ${esc(frD(P[0].date))} à ${esc(P[0].heure)}, reel ${esc(frD(P[1].date))} à ${esc(P[1].heure)} <span class="note">(simulé : Instagram pas encore branché)</span>. Le plan de montage est dans le tableau ci-dessous.</p>`;
+  render();
+  if (src === 'sheet') for (const p of P) await sheetRow('Publications', p);
+}
+async function pubOk(id) {
+  const p = S.pubs.find(x => x.pub === id); if (!p) return;
+  p.statut = 'Programmée (simulé)'; flash = id; showTab('insta'); render();
+  if (src === 'sheet') await sheetRow('Publications', p);
+}
+async function addClip(evId) {
+  const v = k => (document.querySelector(`[data-nv="${k}"][data-ev="${evId}"]`) || {}).value || '';
+  if (!v('description').trim()) return;
+  const n = Math.max(0, ...S.medias.map(m => parseInt(String(m.media).replace(/\D/g, '')) || 0)) + 1;
+  const m = {media: 'V-' + pad(n), date: ev(evId).date, event: evId, fichier: `clip_${pad(n)}.mp4`, duree_s: aNum(v('duree_s')) || 10, personnes: v('personnes').trim() || 'non reconnaissable', moment: 'action', description: v('description').trim(), coup_de_coeur: 'non'};
+  S.medias.push(m); render();
+  if (src === 'sheet') await sheetRow('Médias', m);
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const D = b.dataset;
+  if (D.open) openDemande(D.open);
+  else if (D.decide) openDecide(D.decide);
+  else if (D.relance) openRelance(D.relance);
+  else if (D.insta) openInsta(D.insta);
+  else if (D.desist) desist(D.desist);
+  else if (D.confirm) confirmPlace(D.confirm);
+  else if (D.addclip) addClip(D.addclip);
+  else if (D.pubok) pubOk(D.pubok);
+  else if (D.list) { showTab('insc'); $('f-ev').value = D.list; renderInsc(); }
+});
+$('f-ev').addEventListener('change', renderInsc);
+$('t-send').onclick = async () => {
+  const m = $('t-msg').value.trim(); if (!m) { $('t-msg').focus(); return; }
+  const n = Math.max(100, ...S.inscs.map(i => parseInt(String(i.insc).replace(/\D/g, '')) || 0)) + 1;
+  const i = {insc: 'I-' + n, recu: stamp(), event: '', canal: $('t-canal').value, contact: $('t-contact').value.trim() || 'anonyme', nom: '', langue: '', nb: 1, niveau: '', matos_perso: '', image_ok: '', statut: 'Nouveau', message: m, reponse: '', proposition: ''};
+  S.inscs.push(i); $('t-msg').value = '';
+  if (src === 'sheet') await sheetRow('Inscriptions', i);
+  openDemande(i.insc);
+};
+
+/* ---------- onglets ---------- */
+const showTab = v => {
+  document.querySelectorAll('.tabs [data-v]').forEach(x => x.setAttribute('aria-selected', x.dataset.v === v));
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('hide', el.id !== 'v-' + v));
+};
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) showTab(b.dataset.v); });
+
+/* ---------- Google Sheets (connecteur Google Sheets de la personne qui ouvre la page) ---------- */
+const GS = 'Google Sheets', SHEETS = {"matos": "1s32iebX2wKko-Ax9UkXIcGONCsv6nh8iqgGmIet5xU8", "reservations": "1NQd9vlkSQpAwCGGq_kJGLQJjsmfJk7v-0Fs65onZCFI", "events": "1kc-l5jO4BdbpVR38G0obPgoxoUVyYxtZEZKbYPDuoDI", "gouvernance": "1iSRviJRFMgIqijgpHm_KXwGJwRv2bKvLaDr-RxHaUgg"};
+const COLS = {
+  'Events': ['event', 'date', 'creneau', 'horaire', 'type', 'titre', 'places', 'prix', 'rdv', 'statut', 'decision', 'report', 'conseil'],
+  'Inscriptions': ['insc', 'recu', 'event', 'canal', 'contact', 'nom', 'langue', 'nb', 'niveau', 'matos_perso', 'image_ok', 'statut', 'message', 'reponse', 'proposition'],
+  'Annonces': ['annonce', 'date', 'event', 'insc', 'canal', 'contact', 'type', 'texte', 'statut'],
+  'Médias': ['media', 'date', 'event', 'fichier', 'duree_s', 'personnes', 'moment', 'description', 'coup_de_coeur'],
+  'Publications': ['pub', 'date', 'heure', 'format', 'event', 'clips', 'textes', 'legende', 'hashtags', 'statut'],
+};
+const KEY = {'Events': 'events', 'Inscriptions': 'inscs', 'Annonces': 'ann', 'Médias': 'medias', 'Publications': 'pubs'};
+const ids = {events: SHEETS.events || '', reservations: SHEETS.reservations, matos: SHEETS.matos};
+try { for (const k of Object.keys(ids)) ids[k] = localStorage.getItem('mk-sheet-' + k) || ids[k]; } catch {}
+$('sheet-e').value = ids.events; $('sheet-r').value = ids.reservations; $('sheet-m').value = ids.matos;
+function setSrc(v) { src = v; $('src').textContent = v === 'sheet' ? 'Google Sheets' : 'Données de démo'; $('fict').classList.toggle('hide', v === 'sheet'); $('sheet-refresh').classList.toggle('hide', v !== 'sheet'); }
+function gsErr(e) {
+  const c = e && e.code;
+  if (c === 'needs_reauth') return 'Ta connexion Google Sheets a expiré : reconnecte-la dans claude.ai, Réglages → Connecteurs.';
+  if (c === 'server_not_connected' || c === 'selection_required') return 'Ajoute (ou choisis) le connecteur Google Sheets dans claude.ai, Réglages → Connecteurs.';
+  if (c === 'not_in_manifest' || c === 'approval_required' || c === 'blocked_by_policy') return 'Cette page n\'a pas l\'autorisation d\'utiliser Google Sheets. Recharge la page et accepte la demande.';
+  if (c === 'tool_error') return 'Google Sheets a refusé : ' + String(e.message || '').slice(0, 160);
+  return 'Google Sheets ne répond pas pour l\'instant. Réessaie dans un moment.';
+}
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z_]/g, '');
+const qt = tab => /[^A-Za-z]/.test(tab) ? `'${tab}'` : tab;
+const col = n => String.fromCharCode(64 + n);
+const gsGet = async (base, range) => { const r = await mcp.callTool(GS, 'get_values', {spreadsheetId: ids[base], range}, {cache: false}); const p = r.payload || {}; return p.values || (p.content && p.content.values) || []; };
+const rowsToObjs = v => { const h = (v[0] || []).map(norm); return v.slice(1).map((r, i) => { const o = {_row: i + 2}; h.forEach((k, j) => { o[k] = r[j] ?? ''; }); return o; }); };
+const toIso = v => { const d = aDate(v); return d ? aIso(d) : String(v || '').slice(0, 10); };
+const next = {};
+function note(msg) { const t = $('toast'); t.classList.remove('hide'); const p = document.createElement('div'); p.className = 'note'; p.style.marginTop = '6px'; p.textContent = msg; t.appendChild(p); }
+// Écrit une ligne entière : à sa place si on la connaît (_row), sinon à la suite.
+async function sheetRow(tab, obj) {
+  const cols = COLS[tab];
+  if (!obj._row) obj._row = next[tab] = (next[tab] || 2);
+  if (obj._row >= (next[tab] || 2)) next[tab] = obj._row + 1;
+  const vals = cols.map(c => (['date', 'recu'].includes(c) && obj[c] ? "'" + obj[c] : obj[c] ?? ''));
+  try { await mcp.callTool(GS, 'update_values', {spreadsheetId: ids.events, range: `${qt(tab)}!A${obj._row}:${col(cols.length)}${obj._row}`, values: [vals]}, {cache: false}); note(`${tab} : écrit dans la Google Sheet.`); }
+  catch (e) { note('Pas enregistré dans la Google Sheet. ' + gsErr(e) + ' Clique sur « Recharger » pour revoir l\'état réel de la feuille.'); }
+}
+async function loadSheet() {
+  const clean = el => el.value.trim().replace(/^.*\/d\/([^/]+).*$/, '$1');
+  for (const [k, el] of [['events', $('sheet-e')], ['reservations', $('sheet-r')], ['matos', $('sheet-m')]]) { if (!clean(el)) { el.focus(); return; } ids[k] = clean(el); }
+  try { for (const k of Object.keys(ids)) localStorage.setItem('mk-sheet-' + k, ids[k]); } catch {}
+  $('sheet-load').disabled = true; $('sheet-state').textContent = 'Lecture des Google Sheets…';
+  try {
+    const N = {...S};
+    N.parc = rowsToObjs(await gsGet('matos', 'Parc!A:E')).filter(x => x.id).map(x => ({id: String(x.id).trim(), categorie: String(x.categorie).trim(), designation: String(x.designation).trim()}));
+    N.degats = rowsToObjs(await gsGet('matos', "'Dégâts'!A:H")).filter(x => x.id).map(x => ({id: String(x.id).trim(), statut: x.statut || 'Réparé', immobilise: x.immobilise}));
+    N.vent = rowsToObjs(await gsGet('reservations', 'Vent!A:F')).filter(x => x.date).map(v => ({date: toIso(v.date), matin: aNum(v.matin), midi: aNum(v.midi), aprem: aNum(v.aprem), dir: String(v.dir || '').trim()}));
+    N.resas = rowsToObjs(await gsGet('reservations', "'Réservations'!A:P")).filter(x => x.resa).map(r => ({...r, date: toIso(r.date)}));
+    for (const [tab, cols] of Object.entries(COLS)) {
+      const v = await gsGet('events', `${qt(tab)}!A:${col(cols.length)}`);
+      next[tab] = Math.max(2, v.length + 1);
+      N[KEY[tab]] = rowsToObjs(v).filter(o => o[cols[0]]).map(o => { const r = {_row: o._row}; cols.forEach(c => { r[c] = String(o[c] ?? '').trim(); }); if ('date' in r) r.date = toIso(r.date); return r; });
+    }
+    if (!N.events.length) throw {code: 'tool_error', message: 'onglet Events vide ou introuvable'};
+    S = N; cur = null; flash = null; $('work').classList.add('hide'); $('ev-work').innerHTML = ''; $('insta-work').innerHTML = ''; setSrc('sheet'); render();
+    $('sheet-state').textContent = `Chargé : ${S.events.length} events, ${S.inscs.length} inscriptions, ${S.medias.length} vidéos, ${S.vent.length} jours de vent. Ce que tu fais ici est écrit dans la feuille Events.`;
+  } catch (e) { $('sheet-state').textContent = gsErr(e); }
+  finally { $('sheet-load').disabled = false; }
+}
+$('sheet-load').addEventListener('click', loadSheet);
+$('sheet-refresh').addEventListener('click', loadSheet);
+
+/* ---------- Excel ---------- */
+$('dl-e').addEventListener('click', async () => {
+  if (!window.XLSX) { $('xls-state').textContent = 'La bibliothèque Excel charge encore, réessaie dans une seconde.'; return; }
+  if (!downloads) { $('xls-state').textContent = 'Le téléchargement n\'est pas disponible dans cette vue.'; return; }
+  const wb = XLSX.utils.book_new();
+  for (const [tab, cols] of Object.entries(COLS)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cols, ...S[KEY[tab]].map(r => cols.map(c => r[c] ?? ''))]), tab);
+  try { await downloads.save({filename: 'maximum-kite-events.xlsx', data: new Blob([XLSX.write(wb, {bookType: 'xlsx', type: 'array'})])}); $('xls-state').textContent = 'Fichier téléchargé.'; }
+  catch (e) { $('xls-state').textContent = e && e.code === 'declined' ? 'Téléchargement annulé.' : 'Le téléchargement n\'a pas abouti.'; }
+});
+
+$('reset').addEventListener('click', () => { S = fromDemo(); cur = null; flash = null; setSrc('demo'); ['work', 'toast'].forEach(x => $(x).classList.add('hide')); $('ev-work').innerHTML = ''; $('insta-work').innerHTML = ''; render(); });
+
+render();
+const hide = () => { $('dl-e').classList.add('hide'); };
+const noSheets = () => { $('sheet-box').classList.add('hide'); $('sheet-state').textContent = 'Le connecteur Google Sheets n\'est pas disponible dans cette vue : la page tourne sur les données de démo.'; };
+const boot = tries => {
+  if (window.claude && claude.use) {
+    claude.use('sample').then(s => { sample = s; }, () => {});
+    claude.use('mcp').then(m => { mcp = m; if (!m) noSheets(); }, noSheets);
+    claude.use('downloads').then(d => { downloads = d; if (!d) hide(); }, hide);
+  } else if (tries > 0) setTimeout(() => boot(tries - 1), 500);
+  else { hide(); noSheets(); }
+};
+boot(6);
+}
+</script>
+</body>
+</html>
